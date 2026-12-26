@@ -2,6 +2,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>My Onigiri Pet</title>
+<script>
+  // Always show the welcome page first. Its button adds #play to the address.
+  if (location.hash === '#play') history.replaceState(null, '', location.pathname + location.search);
+  else location.replace('./' + location.search);
+</script>
 <style>
   :root { color-scheme: light dark; --bg:#eef3e6; --ink:#1f3327; --card:#fffdf6; --plum:#c63d5a; --glow:#fff7d6; --floor:#d5e3c2 }
   @media (prefers-color-scheme: dark) { :root { --bg:#16231b; --ink:#eef3e6; --card:#27392d; --glow:#35503d; --floor:#1d2e23 } }

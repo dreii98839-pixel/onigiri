@@ -37,10 +37,12 @@
     <li>Scan the QR code on its container.</li>
     <li>Feed your pet and watch it level up!</li>
   </ol>
-  <a href="pet.html">Start</a>
+  <a href="pet.html#play">Start</a>
 </main>
 <div id="turn">Turn your phone upright to play.</div>
 <script>
+  // keep anything after ? (such as ?test=1) when moving to the pet
+  document.querySelector('a').href = 'pet.html' + location.search + '#play';
   try { if (localStorage.getItem('onigiri')) document.querySelector('a').textContent = 'Continue'; } catch {}
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 </script>
