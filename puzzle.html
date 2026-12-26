@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Onigiri Puzzle</title>
+<style>
+  :root { color-scheme: light dark; --bg:#eef3e6; --ink:#1f3327; --card:#fffdf6; --plum:#c63d5a }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16231b; --ink:#eef3e6; --card:#27392d } }
+  * { box-sizing: border-box; margin: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
+  body { background: var(--bg); color: var(--ink); font: 16px/1.4 ui-rounded, system-ui, sans-serif }
+  main { max-width: 430px; min-height: 100vh; min-height: 100dvh; margin: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center;
+    padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)) }
+  h1 { font-size: 30px }
+  #info { font-weight: 700 }
+  #board { display: grid; gap: 4px; width: 100%; max-width: min(100%, 56vh); aspect-ratio: 1; background: var(--card); padding: 6px; border-radius: 20px; touch-action: manipulation }
+  #board button { border: 0; border-radius: 8px; padding: 0; background-repeat: no-repeat; cursor: pointer }
+  #board button[aria-pressed=true] { outline: 4px solid var(--plum); transform: scale(.93) }
+  #board.done { gap: 0 }
+  #board.done button { border-radius: 0 }
+  .row { display: flex; gap: 8px; width: 100% }
+  .row > * { flex: 1; padding: 14px 6px; border: 0; border-radius: 99px; background: var(--card); color: var(--ink); font: 700 16px ui-rounded, system-ui, sans-serif; text-decoration: none; touch-action: manipulation }
+  .row .on { background: var(--plum); color: #fff }
+  #peek { width: 84px; height: 84px; border-radius: 14px }
+</style>
+<main>
+  <h1>Onigiri Puzzle 🧩</h1>
+  <p>Put the scrambled picture pieces together to reveal an Onigiri.</p>
+  <img id="peek" alt="The finished picture">
+  <p id="info" role="status"></p>
+  <div id="board"></div>
+  <div class="row">
+    <button id="easy">Easy 3×3</button>
+    <button id="hard">Hard 4×4</button>
+  </div>
+  <div class="row">
+    <button id="new" class="on">Shuffle again</button>
+    <a href="pet.html#play">Back to pet</a>
+  </div>
+</main>
+<script>
+// The picture is drawn in code, with something different in every corner so each piece can be told apart
+const picture = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#7fc8f0"/><stop offset="1" stop-color="#ffe3c2"/></linearGradient></defs>
+<rect width="400" height="400" fill="url(#s)"/>
+<circle cx="58" cy="58" r="34" fill="#ffd34d"/>
+<g fill="#fff"><circle cx="300" cy="62" r="22"/><circle cx="328" cy="52" r="28"/><circle cx="355" cy="66" r="20"/></g>
+<path d="M0 290Q110 240 220 300T400 280V400H0Z" fill="#8fbf6b"/>
+<path d="M200 55C245 55 335 215 345 265Q355 335 285 338Q200 352 115 338Q45 335 55 265C65 215 155 55 200 55Z" fill="#fffaf2" stroke="#1f3327" stroke-width="7"/>
+<rect x="152" y="268" width="96" height="76" rx="10" fill="#1f3327"/>
+<circle cx="150" cy="200" r="15" fill="#1f3327"/><circle cx="250" cy="200" r="15" fill="#1f3327"/>
+<circle cx="155" cy="195" r="5" fill="#fff"/><circle cx="255" cy="195" r="5" fill="#fff"/>
+<ellipse cx="118" cy="233" rx="24" ry="15" fill="#f4766b"/><ellipse cx="282" cy="233" rx="24" ry="15" fill="#f4766b"/>
+<path d="M175 220q25 32 50 0z" fill="#c63d5a"/>
+<g fill="#ee8294"><circle cx="42" cy="362" r="13"/><circle cx="62" cy="348" r="13"/><circle cx="72" cy="371" r="13"/></g><circle cx="59" cy="361" r="8" fill="#ffd34d"/>
+<path d="M340 372c-30-18-34-42-16-46 8-2 14 4 16 10 2-6 8-12 16-10 18 4 14 28-16 46z" fill="#c63d5a"/>
+</svg>`);
+
+const $ = id => document.getElementById(id);
+let size = 3, order = [], picked = null, moves = 0;
+const solved = () => order.every((piece, spot) => piece === spot);
+const bestKey = () => 'onigiri-puzzle-' + size;
+function best() { try { return +localStorage.getItem(bestKey()) || 0; } catch { return 0; } }
+
+function start() {
+  order = [...Array(size * size).keys()];
+  do {                                              // shuffle until most pieces are out of place
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+  } while (order.filter((p, i) => p === i).length > 1);
+  picked = null; moves = 0;
+  $('easy').className = size === 3 ? 'on' : ''; $('hard').className = size === 4 ? 'on' : '';
+  draw();
+}
+function draw() {
+  const done = solved(), record = best();
+  $('board').style.gridTemplateColumns = `repeat(${size}, 1fr)`;
+  $('board').classList.toggle('done', done);
+  $('board').replaceChildren(...order.map((piece, spot) => {
+    const b = document.createElement('button');
+    b.style.backgroundImage = `url("${picture}")`;
+    b.style.backgroundSize = `${size * 100}% ${size * 100}%`;
+    b.style.backgroundPosition = `${(piece % size) / (size - 1) * 100}% ${Math.floor(piece / size) / (size - 1) * 100}%`;
+    b.setAttribute('aria-label', `Piece ${piece + 1} in spot ${spot + 1}`);
+    b.setAttribute('aria-pressed', spot === picked);
+    b.onclick = () => tap(spot);
+    return b;
+  }));
+  $('info').textContent = done ? `🎉 You did it in ${moves} moves!`
+    : `Moves: ${moves}` + (record ? ` · Best: ${record}` : ' · Tap two pieces to swap them');
+}
+function tap(spot) {
+  if (solved()) return;
+  if (picked === null) picked = spot;
+  else {
+    if (picked !== spot) { [order[picked], order[spot]] = [order[spot], order[picked]]; moves++; }
+    picked = null;
+    if (solved() && (!best() || moves < best())) try { localStorage.setItem(bestKey(), moves); } catch {}
+  }
+  draw();
+}
+$('peek').src = picture;
+$('easy').onclick = () => { size = 3; start(); };
+$('hard').onclick = () => { size = 4; start(); };
+$('new').onclick = start;
+start();
+</script>

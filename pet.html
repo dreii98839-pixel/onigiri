@@ -36,7 +36,7 @@
   #talk { background: var(--plum); color: #fff }
   #feed.empty { opacity: .55 }
   nav[hidden], #wardrobe[hidden] { display: none }
-  #wear { grid-column: 1 / -1 }
+  #puzzle { grid-column: 1 / -1; text-align: center; text-decoration: none; padding: 14px; border-radius: 99px; background: var(--card); color: var(--ink); font-weight: 700; box-shadow: 0 4px 0 #0003 }
   #wardrobe { background: var(--card); border-radius: 22px; padding: 12px; display: grid; gap: 8px; text-align: left }
   #wardrobe .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px }
   #wardrobe button { flex: 1; padding: 10px 4px; font-size: 14px; background: var(--bg); touch-action: manipulation }
@@ -59,6 +59,7 @@
     <button id="swap">🔄 Change pet</button>
     <button id="food" hidden>Add test food</button>
     <button id="wear">👓 Wardrobe</button>
+    <a id="puzzle" href="puzzle.html">🧩 Onigiri Puzzle</a>
   </nav>
   <section id="wardrobe" aria-label="Wardrobe" hidden>
     <b>Glasses</b><div class="chips" id="glasses"></div>
