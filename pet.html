@@ -28,6 +28,13 @@
   canvas { display: block }
   .bit { position: absolute; pointer-events: none; font-size: 26px; animation: rise 1.3s ease-out forwards }
   @keyframes rise { to { transform: translate(var(--dx), -140px) rotate(var(--turn)); opacity: 0 } }
+  .spark { position: absolute; pointer-events: none; width: var(--size); height: var(--size); margin: calc(var(--size) / -2);
+    filter: drop-shadow(0 0 4px var(--tint)) drop-shadow(0 0 10px var(--tint)); animation: twinkle var(--life) ease-in-out forwards; opacity: 0; z-index: 1 }
+  .spark::before, .spark::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle, #fff 0 18%, var(--tint) 70%);
+    clip-path: polygon(50% 0, 56% 44%, 100% 50%, 56% 56%, 50% 100%, 44% 56%, 0 50%, 44% 44%) }
+  .spark::after { transform: rotate(45deg) scale(.45) }
+  @keyframes twinkle { 0% { transform: scale(0) rotate(0) } 35% { transform: scale(1) rotate(25deg); opacity: 1 }
+    55% { transform: scale(.65) rotate(35deg); opacity: .8 } 75% { transform: scale(.95) rotate(45deg); opacity: 1 } 100% { transform: scale(0) rotate(70deg); opacity: 0 } }
   nav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
   button { padding: 14px; border: 0; border-radius: 99px; background: var(--card); color: var(--ink); font: 700 16px ui-rounded, system-ui, sans-serif; touch-action: none; box-shadow: 0 4px 0 #0003 }
   button:active { transform: translateY(3px); box-shadow: 0 1px 0 #0003 }
@@ -50,7 +57,7 @@
   @keyframes glow { from { opacity: .45; transform: scale(.92) } to { opacity: 1; transform: scale(1.06) } }
   #turn { display: none; position: fixed; inset: 0; background: var(--bg); place-items: center; padding: 24px }
   @media (orientation: landscape) and (max-height: 500px) { #turn { display: grid } main { display: none } }
-  @media (prefers-reduced-motion: reduce) { .bit { display: none } }
+  @media (prefers-reduced-motion: reduce) { .bit, .spark { display: none } }
 </style>
 <main>
   <header>
@@ -436,7 +443,7 @@ function openShop(open) {
 }
 $('store').onclick = () => openShop(true);
 $('close').onclick = () => openShop(false);
-setInterval(() => { if (save.fx.sparkle && !asleep && !document.hidden) burst(['✨'], 1); }, 450);
+setInterval(() => { if (save.fx.sparkle && !asleep && !document.hidden) sparkle(); }, 160);
 // reload the save if the phone brings back an old copy of this page (e.g. with the Back button)
 addEventListener('pageshow', e => {
   if (e.persisted) try { Object.assign(save, JSON.parse(localStorage.getItem('onigiri'))); show(); } catch {}
@@ -471,8 +478,19 @@ function beep(...notes) {
   });
 }
 // Emoji that float up from the pet
+function sparkle() {
+  const p = document.createElement('span'), big = Math.random() < .25;
+  p.className = 'spark';
+  p.style.left = 12 + Math.random() * 76 + '%'; p.style.top = 12 + Math.random() * 74 + '%';
+  p.style.setProperty('--size', (big ? 38 + Math.random() * 20 : 16 + Math.random() * 16) + 'px');
+  p.style.setProperty('--tint', ['#ffd34d', '#ffd34d', '#ffb020', '#9fe4ff', '#ffb3d1'][Math.floor(Math.random() * 5)]);
+  p.style.setProperty('--life', .9 + Math.random() * .8 + 's');
+  $('stage').appendChild(p);
+  setTimeout(() => p.remove(), 1800);
+}
 function burst(icons, count) {
   for (let i = 0; i < count; i++) {
+    if (icons[i % icons.length] === '✨') { setTimeout(sparkle, i * 60); continue; }
     const b = document.createElement('span');
     b.className = 'bit'; b.textContent = icons[i % icons.length];
     b.style.left = 20 + Math.random() * 60 + '%'; b.style.top = 45 + Math.random() * 25 + '%';
