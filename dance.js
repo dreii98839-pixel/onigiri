@@ -81,3 +81,31 @@
     if (name) { save.names[save.pet] = name; show(); act('jump', 'I love my name!'); }
   };
 })();
+
+// Button wheel: big round buttons, swipe sideways, the middle one grows
+(() => {
+  const nav = document.querySelector('nav');
+  nav.id = 'wheel';
+  const style = document.createElement('style');
+  style.textContent = `
+    #wheel:not([hidden]) { display:flex; flex:none; gap:16px; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory;
+      scrollbar-width:none; align-items:center; padding:20px calc(50% - 39px) 24px }
+    #wheel::-webkit-scrollbar { display:none }
+    #wheel > :not([hidden]) { display:flex; flex:0 0 78px; width:78px; height:78px; border-radius:50%; border:4px solid #fff;
+      align-items:center; justify-content:center; text-align:center; padding:4px; font-size:12px; line-height:1.25;
+      scroll-snap-align:center; touch-action:pan-x; transition:scale .15s }
+    #wheel > .mid { background:#ffd34d; color:#1f3327 }`;
+  document.head.appendChild(style);
+  const turn = () => {
+    const box = nav.getBoundingClientRect();
+    for (const b of nav.children) {
+      const r = b.getBoundingClientRect();
+      const far = Math.min(1, Math.abs(r.left + r.width / 2 - box.left - box.width / 2) / 94);
+      b.style.scale = 1.35 - far * .45;
+      b.classList.toggle('mid', far < .5);
+    }
+  };
+  nav.addEventListener('scroll', turn);
+  new ResizeObserver(turn).observe(nav);                  // also after Wardrobe or Shop closes
+  requestAnimationFrame(() => { nav.scrollLeft = 94; turn(); });   // start on Feed
+})();
