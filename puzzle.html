@@ -58,12 +58,24 @@ const picture = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://w
 const $ = id => document.getElementById(id);
 let size = 3, order = [], picked = null, moves = 0;
 const prize = () => size === 3 ? 10 : 25;
-// coins live in the same save as the pet
-function wallet(add = 0) {
+// coins live in the same save as the pet; only the first few wins each day earn them
+const DAILY_WINS = 6;
+let earned = 0;
+const today = () => new Date().toDateString();              // the day changes at midnight on the phone
+function wallet() {
   try {
     const data = JSON.parse(localStorage.getItem('onigiri')) || {};
-    if (add) { data.coins = (data.coins || 0) + add; localStorage.setItem('onigiri', JSON.stringify(data)); }
-    return data.coins || 0;
+    return { coins: data.coins || 0, wins: data.winDay === today() ? data.wins : 0 };
+  } catch { return { coins: 0, wins: 0 }; }
+}
+function reward() {
+  const { coins, wins } = wallet();
+  if (wins >= DAILY_WINS) return 0;
+  try {
+    const data = JSON.parse(localStorage.getItem('onigiri')) || {};
+    Object.assign(data, { coins: coins + prize(), winDay: today(), wins: wins + 1 });
+    localStorage.setItem('onigiri', JSON.stringify(data));
+    return prize();
   } catch { return 0; }
 }
 const solved = () => order.every((piece, spot) => piece === spot);
@@ -86,7 +98,9 @@ function draw() {
   const done = solved(), record = best();
   $('board').style.gridTemplateColumns = `repeat(${size}, 1fr)`;
   $('board').classList.toggle('done', done);
-  $('coins').textContent = `🪙 ${wallet()} coins · Win ${prize()} for this puzzle`;
+  const { coins, wins } = wallet();
+  $('coins').textContent = `🪙 ${coins} coins · ` + (wins < DAILY_WINS
+    ? `${DAILY_WINS - wins} of ${DAILY_WINS} coin wins left today` : 'Come back tomorrow for more coins');
   $('board').replaceChildren(...order.map((piece, spot) => {
     const b = document.createElement('button');
     b.style.backgroundImage = `url("${picture}")`;
@@ -97,7 +111,7 @@ function draw() {
     b.onclick = () => tap(spot);
     return b;
   }));
-  $('info').textContent = done ? `🎉 You did it in ${moves} moves! +${prize()} coins`
+  $('info').textContent = done ? `🎉 You did it in ${moves} moves!` + (earned ? ` +${earned} coins` : ' No more coins today.')
     : `Moves: ${moves}` + (record ? ` · Best: ${record}` : ' · Tap two pieces to swap them');
 }
 function tap(spot) {
@@ -106,7 +120,7 @@ function tap(spot) {
   else {
     if (picked !== spot) { [order[picked], order[spot]] = [order[spot], order[picked]]; moves++; }
     picked = null;
-    if (solved()) wallet(prize());
+    if (solved()) earned = reward();
     if (solved() && (!best() || moves < best())) try { localStorage.setItem(bestKey(), moves); } catch {}
   }
   draw();
