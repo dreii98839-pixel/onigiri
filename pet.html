@@ -35,6 +35,12 @@
   #swap, #food { touch-action: manipulation }
   #talk { background: var(--plum); color: #fff }
   #feed.empty { opacity: .55 }
+  nav[hidden], #wardrobe[hidden] { display: none }
+  #wear { grid-column: 1 / -1 }
+  #wardrobe { background: var(--card); border-radius: 22px; padding: 12px; display: grid; gap: 8px; text-align: left }
+  #wardrobe .chips { display: flex; gap: 6px }
+  #wardrobe button { flex: 1; padding: 10px 4px; font-size: 14px; background: var(--bg); touch-action: manipulation }
+  #wardrobe button[aria-pressed=true] { background: var(--plum); color: #fff }
   #turn { display: none; position: fixed; inset: 0; background: var(--bg); place-items: center; padding: 24px }
   @media (orientation: landscape) and (max-height: 500px) { #turn { display: grid } main { display: none } }
   @media (prefers-reduced-motion: reduce) { .bit { display: none } }
@@ -52,7 +58,13 @@
     <button id="feed"></button>
     <button id="swap">🔄 Change pet</button>
     <button id="food" hidden>Add test food</button>
+    <button id="wear">👓 Wardrobe</button>
   </nav>
+  <section id="wardrobe" aria-label="Wardrobe" hidden>
+    <b>Glasses</b><div class="chips" id="glasses"></div>
+    <b>Necklace</b><div class="chips" id="necklace"></div>
+    <button id="done">Done</button>
+  </section>
 </main>
 <div id="turn">Turn your phone upright to play.</div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
@@ -199,6 +211,7 @@ function makeFriend([type, color, open]) {
   if (open) parts.mouth = stick(new T.CircleGeometry(.026, 40, Math.PI, Math.PI), mat('#c9707c'), 0, -.05, .004);
   else parts.mouth = stick(new T.TorusGeometry(.017, .004, 12, 32, Math.PI), mat('#3a1a14'), 0, -.055, .004).rotateZ(Math.PI);
   parts.mouthY = parts.mouth.scale.y;
+  parts.front = front; parts.type = type;
 
   if (type === 'rice') {                                                  // seaweed wrap
     add(mesh(T, noriGeometry()), mat(color));
@@ -217,7 +230,7 @@ function makeFriend([type, color, open]) {
 
 const $ = id => document.getElementById(id);
 const names = ['Ume', 'Nori', 'Sakura', 'Koko', 'Miso', 'Mikan', 'Sora', 'Yuzu'];
-let save = { pet: 1, xp: 0, food: 3, names: {} };
+let save = { pet: 1, xp: 0, food: 3, names: {}, wear: {} };
 try { Object.assign(save, JSON.parse(localStorage.getItem('onigiri'))); } catch {}
 const testing = new URLSearchParams(location.search).has('test');
 $('food').hidden = !testing;
@@ -250,9 +263,85 @@ function show() {
   $('feed').classList.toggle('empty', !save.food);
   try { localStorage.setItem('onigiri', JSON.stringify(save)); } catch {}
 }
+// Wardrobe: each pet remembers its own outfit
+const wardrobe = {
+  glasses: { none: 'None', round: 'Round', shades: 'Shades' },
+  necklace: { none: 'None', pearl: 'Pearls', gold: 'Gold charm' }
+};
+const outfit = () => save.wear[save.pet] || (save.wear[save.pet] = { glasses: 'none', necklace: 'none' });
+let extras;
+function dress() {
+  const T = THREE, { front, type } = pet.userData, { glasses, necklace } = outfit();
+  if (extras) pet.remove(extras);
+  extras = new T.Group(); pet.add(extras);
+  const mat = (color, metalness = 0, roughness = .4) => new T.MeshStandardMaterial({ color, metalness, roughness, side: T.DoubleSide });
+  const add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); extras.add(o); return o; };
+  const rod = (a, b, m, r = .0045) => {                       // thin bar from point a to point b
+    const from = new T.Vector3(...a), way = new T.Vector3(...b).sub(from);
+    const o = add(new T.CylinderGeometry(r, r, way.length(), 10), m, ...a);
+    o.position.addScaledVector(way, .5);
+    o.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), way.normalize());
+  };
+
+  if (glasses !== 'none') {
+    const frame = mat(glasses === 'round' ? '#8a4b2a' : '#111111', .2);
+    const size = .037, x = .075, y = -.018, z = front(x, y) + .034;
+    const angle = type === 'rice' ? 0 : Math.atan2(x, front(x, y));      // follow the round head
+    for (const side of [-1, 1]) {
+      const rim = add(new T.TorusGeometry(size, .0055, 12, 40), frame, side * x, y, z);
+      rim.rotation.y = side * angle;
+      if (glasses === 'shades') {
+        const lens = add(new T.CircleGeometry(size, 40), mat('#16161c', .4, .15), side * x, y, z);
+        lens.rotation.y = side * angle;
+      }
+      rod([side * (x + size * Math.cos(angle)), y, z - size * Math.sin(angle)],
+          [side * .19, y + .008, type === 'rice' ? .135 : front(.19, y) + .008], frame);
+    }
+    const inner = x - size * Math.cos(angle), deep = z + size * Math.sin(angle);
+    rod([-inner, y + .006, deep], [inner, y + .006, deep], frame);
+  }
+
+  if (necklace !== 'none') {
+    const pearl = necklace === 'pearl', m = pearl ? mat('#f7f3ff', .25, .2) : mat('#f2b632', .6, .25);
+    const top = type === 'rice' ? -.188 : -.17;                  // just under the chin
+    const onBody = (x, y) => .9 * Math.sqrt(Math.max(0, .095 ** 2 - x * x - ((y + .21) / 1.15) ** 2)) + .009;
+    const count = pearl ? 15 : 33;
+    for (let i = 0; i < count; i++) {
+      const x = -.078 + .156 * i / (count - 1), y = top - .052 * (1 - (x / .078) ** 2);
+      add(new T.SphereGeometry(pearl ? .011 : .0065, 16, 12), m, x, y, onBody(x, y));
+    }
+    if (!pearl) {
+      const y = top - .074;
+      add(new T.SphereGeometry(.022, 24, 18), m, 0, y, onBody(0, y) + .004).scale.z = .45;
+      add(new T.SphereGeometry(.009, 16, 12), mat('#c63d5a'), 0, y, onBody(0, y) + .016);
+    }
+  }
+}
+function chips() {
+  for (const [slot, items] of Object.entries(wardrobe)) {
+    $(slot).replaceChildren(...Object.entries(items).map(([id, label]) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.setAttribute('aria-pressed', outfit()[slot] === id);
+      b.onclick = () => {
+        wake(); outfit()[slot] = id; dress(); chips(); show(); beep(700, 900);
+        act('love', id === 'none' ? 'All natural!' : 'How do I look?');
+      };
+      return b;
+    }));
+  }
+}
+function openWardrobe(open) {
+  $('wardrobe').hidden = !open; document.querySelector('nav').hidden = open;
+  if (open) chips();
+}
+$('wear').onclick = () => openWardrobe(true);
+$('done').onclick = () => openWardrobe(false);
+
 function build() {
   if (pet) scene.remove(pet);
   pet = makeFriend(cast[save.pet]);
+  extras = null; dress();
   // party hat, tilted on top of the head (unlocked at level 3)
   hat = new THREE.Group();
   hat.add(new THREE.Mesh(new THREE.ConeGeometry(.055, .11, 24), new THREE.MeshStandardMaterial({ color: '#c63d5a' })));
