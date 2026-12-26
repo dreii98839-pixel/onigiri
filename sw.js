@@ -1,0 +1,26 @@
+const CACHE = 'rice-ar-v1';
+const scripts = [
+  'https://aframe.io/releases/1.5.0/aframe.min.js',
+  'https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js'
+];
+const files = ['./', 'https://cdn.jsdelivr.net/gh/hiukim/mind-ar-js@1.2.5/examples/image-tracking/assets/card-example/card.mind'];
+
+// First visit: save everything the page needs
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(async c => {
+  await c.addAll(files);
+  for (const u of scripts) await c.put(u, await fetch(u, { mode: 'no-cors' }));
+  self.skipWaiting();
+})));
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+
+// Online: get the newest copy and save it. Offline: use the saved one.
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET' || !e.request.url.startsWith('http')) return;
+  e.respondWith(fetch(e.request).then(res => {
+    if (res.ok || res.type === 'opaque') {
+      const copy = res.clone();
+      e.waitUntil(caches.open(CACHE).then(c => c.put(e.request, copy)));
+    }
+    return res;
+  }).catch(() => caches.match(e.request, { ignoreSearch: true, ignoreVary: true })));
+});
