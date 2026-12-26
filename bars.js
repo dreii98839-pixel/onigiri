@@ -184,3 +184,28 @@
   show();
   setInterval(show, 60000);
 })();
+
+// Bigger pet box: tighten the space around it
+(() => {
+  const style = document.createElement('style');
+  style.textContent = `
+    main { gap: 5px; padding: calc(6px + env(safe-area-inset-top)) 8px calc(6px + env(safe-area-inset-bottom)) }
+    header { padding: 6px 14px }
+    .stat { margin-top: 2px }
+    .stat div { height: 10px }
+    #say { padding: 5px 14px }
+    #wheel:not([hidden]) { padding-top: 15px; padding-bottom: 15px }`;
+  document.head.appendChild(style);
+})();
+
+// Keep the pet the size it was before the box grew
+(() => {
+  const size = (w, h) => h / Math.max(1.45, 1.05 * h / w);
+  const render = view.render.bind(view);
+  view.render = (world, camera) => {
+    const w = $('stage').clientWidth, h = $('stage').clientHeight;
+    const zoom = size(w - 16, h - 50) / size(w, h);
+    if (Math.abs(camera.zoom - zoom) > .001) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
+    render(world, camera);
+  };
+})();
