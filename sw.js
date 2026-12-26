@@ -1,9 +1,10 @@
-const CACHE = 'rice-ar-v1';
+const CACHE = 'rice-ar-v3';
 const scripts = [
+  'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js',
   'https://aframe.io/releases/1.5.0/aframe.min.js',
   'https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js'
 ];
-const files = ['./', 'https://cdn.jsdelivr.net/gh/hiukim/mind-ar-js@1.2.5/examples/image-tracking/assets/card-example/card.mind'];
+const files = ['./', 'ar.html', 'pet.html', 'https://cdn.jsdelivr.net/gh/hiukim/mind-ar-js@1.2.5/examples/image-tracking/assets/card-example/card.mind'];
 
 // First visit: save everything the page needs
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(async c => {

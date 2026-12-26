@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Onigiri Pet</title>
+<style>
+  :root { color-scheme: light dark; --bg:#eef3e6; --ink:#1f3327; --card:#fffdf6; --plum:#c63d5a }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16231b; --ink:#eef3e6; --card:#27392d } }
+  * { box-sizing: border-box; margin: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
+  body { background: var(--bg); color: var(--ink); font: 16px/1.4 ui-rounded, system-ui, sans-serif }
+  main { height: 100vh; height: 100dvh; max-width: 430px; margin: auto; display: flex; flex-direction: column; text-align: center; gap: 8px;
+    padding: calc(12px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom)) }
+  h1 { font-size: 24px } progress { width: 100%; accent-color: var(--plum) }
+  #stage { flex: 1; min-height: 0; touch-action: manipulation }
+  nav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+  button { padding: 14px; border: 0; border-radius: 99px; background: var(--card); color: var(--ink); font: 700 16px ui-rounded, system-ui, sans-serif; touch-action: none }
+  #talk { background: var(--plum); color: #fff }
+  #turn { display: none; position: fixed; inset: 0; background: var(--bg); place-items: center; padding: 24px }
+  @media (orientation: landscape) and (max-height: 500px) { #turn { display: grid } main { display: none } }
+</style>
+<main>
+  <h1 id="title"></h1>
+  <progress id="bar" max="30"></progress>
+  <p id="say" role="status">Tap your pet!</p>
+  <div id="stage"></div>
+  <nav>
+    <button id="talk">Hold to talk</button>
+    <button id="feed"></button>
+    <button id="swap">Change pet</button>
+    <button id="food">Add test food</button>
+  </nav>
+</main>
+<div id="turn">Turn your phone upright to play.</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+// name order matches the buttons. [type, topping color, open mouth?]
+const cast = [['mochi','#8e5fc0',false], ['rice','#111111',true], ['mochi','#ef5b72',true], ['rice','#2b0d08',false],
+  ['rice','#3a1009',true], ['mochi','#f57c18',false], ['rice','#0b0b35',false], ['mochi','#efa820',true]];
+const shapes = {
+  rice:  [[0,-.14],[.15,-.13],[.21,-.07],[.215,0],[.18,.09],[.12,.17],[.06,.215],[0,.23]],
+  mochi: [[0,-.14],[.16,-.125],[.225,-.05],[.23,.02],[.20,.11],[.13,.175],[.06,.2],[0,.205]]
+};
+
+function makeFriend([type, color, open]) {
+  const T = THREE, g = new T.Group(), p = shapes[type];
+  const mat = c => new T.MeshStandardMaterial({ color: c, roughness: .75, side: T.DoubleSide });
+  const skin = mat('#fff1e6'); skin.emissive.set('#2a1c14');
+  const add = (geo, m, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => {
+    const o = new T.Mesh(geo, m);
+    o.position.set(x, y, z); o.scale.set(sx, sy, sz); g.add(o); return o;
+  };
+  const ball = r => new T.SphereGeometry(r, 20, 14);
+  const lathe = (pts, grow, from, length) =>
+    new T.LatheGeometry(pts.map(([r, y]) => new T.Vector2(r * grow, y * grow)), 32, from, length);
+  // how far forward the head surface is at (x, y)
+  const front = (x, y) => {
+    if (type === 'rice') return .14;                                      // flat front
+    const i = p.findIndex(q => q[1] >= y), [r0, y0] = p[i - 1], [r1, y1] = p[i];
+    const r = r0 + (r1 - r0) * (y - y0) / (y1 - y0);
+    return Math.sqrt(r * r - x * x);
+  };
+  // sit a flat shape on the surface, facing outward
+  const stick = (geo, m, x, y, lift, sx = 1, sy = 1, sz = 1) => {
+    const z = front(x, y) + lift, o = add(geo, m, x, y, z, sx, sy, sz);
+    o.lookAt(type === 'rice' ? x : x * 2, y, z * 2); return o;
+  };
+
+  if (type === 'rice') {                                                  // triangle head
+    const tri = new T.Shape().moveTo(.06, .14).lineTo(.19, -.07).quadraticCurveTo(.24, -.13, .16, -.13)
+      .lineTo(-.16, -.13).quadraticCurveTo(-.24, -.13, -.19, -.07).lineTo(-.06, .14).quadraticCurveTo(0, .25, .06, .14);
+    add(new T.ExtrudeGeometry(tri, { depth: .14, bevelThickness: .07, bevelSize: .045, bevelSegments: 8, curveSegments: 16 }),
+      skin, 0, 0, -.07);
+  } else add(lathe(p, 1, 0, Math.PI * 2), skin);                          // round head
+  for (const s of [-1, 1]) {
+    stick(ball(.022), mat('#1a0f0c'), s * .075, -.02, 0, 1, 1.15, .5);    // eye
+    stick(ball(.007), mat('#ffffff'), s * .068, -.01, .013);
+    stick(ball(.032), mat('#f4483f'), s * .11, -.06, -.002, 1.1, .8, .2); // cheek
+    add(new T.CapsuleGeometry(.032, .08, 4, 10), skin, s * .11, -.22, 0).rotation.z = s * 1.15; // arm
+    add(new T.CapsuleGeometry(.04, .07, 4, 10), skin, s * .055, -.32, 0).rotation.z = s * .25;  // leg
+  }
+  add(ball(.095), skin, 0, -.21, 0, 1, 1.15, .9);                         // body
+  if (open) stick(new T.CircleGeometry(.026, 20, Math.PI, Math.PI), mat('#c9707c'), 0, -.05, .004);
+  else stick(new T.TorusGeometry(.017, .004, 8, 16, Math.PI), mat('#3a1a14'), 0, -.055, .004).rotateZ(Math.PI);
+
+  if (type === 'rice') {                                                  // seaweed wrap
+    const nori = new T.Shape().moveTo(-.09, .055).lineTo(.09, .055).lineTo(.085, .17)
+      .quadraticCurveTo(.06, .22, 0, .22).quadraticCurveTo(-.06, .22, -.085, .17);
+    add(new T.ShapeGeometry(nori), mat(color), 0, 0, .143);
+  } else {                                                                // leaf and flower
+    stick(ball(.07), mat('#66741a'), -.025, .13, .008, 1.35, .85, .15).rotateZ(-.4);
+    stick(new T.BoxGeometry(.15, .006, .006), mat('#39440d'), -.025, .13, .022).rotateZ(-.4);
+    for (let k = 0; k < 5; k++) {
+      const a = k / 5 * Math.PI * 2;
+      stick(ball(.027), mat(color), .07 + Math.cos(a) * .03, .11 + Math.sin(a) * .03, .026, 1, 1, .25);
+    }
+    stick(ball(.012), mat('#7a2b10'), .07, .11, .036);
+  }
+  return g;
+}
+
+
+const $ = id => document.getElementById(id);
+let save = { pet: 1, xp: 0, food: 3 };
+try { Object.assign(save, JSON.parse(localStorage.getItem('onigiri'))); } catch {}
+THREE.ColorManagement.legacyMode = false;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35, 1, .1, 10);
+const view = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+view.outputEncoding = THREE.sRGBEncoding;
+view.setPixelRatio(Math.min(devicePixelRatio, 2));
+$('stage').appendChild(view.domElement);
+cam.position.set(0, 0, 1.6);
+const sun = new THREE.DirectionalLight('#fff', .6); sun.position.set(-1, 2, 2);
+scene.add(sun, new THREE.HemisphereLight('#fff', '#b8a894', .8));
+
+let pet, hat, snack, action = 'idle', until = 0, talking = false;
+const level = () => 1 + Math.floor(save.xp / 30);
+function show() {
+  $('title').textContent = 'Level ' + level();
+  $('bar').value = save.xp % 30;
+  $('feed').textContent = 'Feed (' + save.food + ')';
+  try { localStorage.setItem('onigiri', JSON.stringify(save)); } catch {}
+}
+function build() {
+  if (pet) scene.remove(pet);
+  pet = makeFriend(cast[save.pet]);
+  hat = new THREE.Mesh(new THREE.ConeGeometry(.09, .16, 24), new THREE.MeshStandardMaterial({ color: '#c63d5a' }));
+  hat.position.set(0, .29, 0); pet.add(hat);                 // unlocked at level 3
+  scene.add(pet);
+}
+function act(name, text, ms = 1200) { action = name; until = performance.now() + ms; $('say').textContent = text; }
+
+view.domElement.onpointerdown = e => {
+  const box = view.domElement.getBoundingClientRect();
+  if (e.clientY - box.top < box.height * .55) act('giggle', 'Hehe, that tickles!');
+  else act('jump', 'Boing!');
+};
+$('feed').onclick = () => {
+  if (!save.food) return act('shake', 'No food left. Buy an onigiri to get more.', 1500);
+  const before = level();
+  save.food--; save.xp += 10; show();
+  if (!snack) { snack = new THREE.Mesh(new THREE.SphereGeometry(.05, 16, 12), new THREE.MeshStandardMaterial({ color: '#e8903a' })); scene.add(snack); }
+  act('eat', 'Yum! +10 EXP');
+  if (level() > before) act(level() >= 5 ? 'dance' : 'jump', 'Level up! You reached level ' + level(), 2500);
+};
+$('food').onclick = () => { save.food++; show(); };
+$('swap').onclick = () => { save.pet = (save.pet + 1) % cast.length; build(); show(); act('jump', 'Hello!'); };
+
+// Talk back: record while the button is held, then replay higher
+let ctx, rec, held = false;
+async function start(e) {
+  e.preventDefault(); held = true;
+  $('talk').setPointerCapture(e.pointerId);
+  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (!held) return stream.getTracks().forEach(t => t.stop());
+    const parts = [];
+    rec = new MediaRecorder(stream);
+    rec.ondataavailable = ev => parts.push(ev.data);
+    rec.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      try {
+        const sound = ctx.createBufferSource();
+        sound.buffer = await ctx.decodeAudioData(await new Blob(parts).arrayBuffer());
+        sound.playbackRate.value = 1.5;
+        sound.connect(ctx.destination);
+        sound.onended = () => { talking = false; $('say').textContent = 'Tap your pet!'; };
+        talking = true; $('say').textContent = 'Talking...'; sound.start();
+      } catch { $('say').textContent = 'I did not catch that. Hold a bit longer.'; }
+    };
+    rec.start(); $('say').textContent = 'Listening...';
+  } catch { $('say').textContent = 'Allow the microphone to talk to me.'; }
+}
+function stop() { held = false; if (rec && rec.state === 'recording') rec.stop(); }
+$('talk').onpointerdown = start;
+$('talk').onpointerup = $('talk').onpointercancel = stop;
+
+build(); show();
+view.setAnimationLoop(now => {
+  const w = $('stage').clientWidth, h = $('stage').clientHeight;
+  if (!w || !h) return;
+  view.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix();
+  if (now > until) action = 'idle';
+  const s = now / 1000;
+  pet.position.set(0, .03, 0); pet.rotation.set(0, 0, 0); pet.scale.set(1, 1 + Math.sin(s * 2) * .015, 1);
+  if (action === 'jump') pet.position.y += Math.abs(Math.sin(s * 8)) * .12;
+  if (action === 'giggle') pet.rotation.z = Math.sin(s * 25) * .12;
+  if (action === 'shake') pet.rotation.y = Math.sin(s * 12) * .5;
+  if (action === 'eat') pet.scale.y = 1 + Math.sin(s * 18) * .08;
+  if (action === 'dance') { pet.rotation.y = s * 6; pet.position.y += Math.abs(Math.sin(s * 7)) * .08; }
+  if (talking) pet.scale.y = 1 + Math.abs(Math.sin(s * 14)) * .07;
+  hat.visible = level() >= 3;
+  if (snack) { snack.visible = action === 'eat'; snack.position.set(0, -.05, .25 - Math.sin(s * 9) * .03); }
+  view.render(scene, cam);
+});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
