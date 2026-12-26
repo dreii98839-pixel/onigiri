@@ -209,3 +209,39 @@
     render(world, camera);
   };
 })();
+
+// Facial expressions: happy, surprised, angry, hungry and dirty
+(() => {
+  const ink = new THREE.MeshStandardMaterial({ color: '#2a1410', side: THREE.DoubleSide });
+  function makeFace() {
+    const { front } = pet.userData, g = new THREE.Group();
+    const put = (geo, x, y) => {
+      const o = new THREE.Mesh(geo, ink);
+      o.position.set(x, y, front(x, y) + .008); g.add(o); return o;
+    };
+    const arc = r => new THREE.TorusGeometry(r, .005, 8, 24, Math.PI);
+    const f = {
+      arcs: [-.075, .075].map(x => put(arc(.022), x, -.025)),
+      brows: [-.075, .075].map(x => put(new THREE.BoxGeometry(.042, .008, .006), x, .025)),
+      frown: put(arc(.018), 0, -.068),
+      round: put(new THREE.CircleGeometry(.018, 24), 0, -.062)
+    };
+    pet.add(g);
+    return f;
+  }
+  const render = view.render.bind(view);
+  view.render = (world, camera) => {
+    const u = pet.userData, f = u.face || (u.face = makeFace());
+    const mood = action === 'shake' ? 'angry' : action === 'jump' ? 'surprised'
+      : ['love', 'giggle', 'dance', 'eat'].includes(action) ? 'happy'
+      : asleep ? 'normal' : save.hunger < 25 ? 'hungry' : save.clean < 25 ? 'dirty' : 'normal';
+    u.eyes.forEach(o => o.visible = mood !== 'happy');
+    f.arcs.forEach(o => o.visible = mood === 'happy');
+    const tilt = { angry: -.4, hungry: .4, dirty: 0 }[mood];
+    f.brows.forEach((o, i) => { o.visible = tilt !== undefined; o.rotation.z = (i ? -1 : 1) * (tilt || 0); });
+    f.frown.visible = ['angry', 'hungry', 'dirty'].includes(mood);
+    f.round.visible = mood === 'surprised';
+    u.mouth.visible = !f.frown.visible && !f.round.visible;
+    render(world, camera);
+  };
+})();
