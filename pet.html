@@ -35,19 +35,26 @@
   #swap, #food { touch-action: manipulation }
   #talk { background: var(--plum); color: #fff }
   #feed.empty { opacity: .55 }
-  nav[hidden], #wardrobe[hidden] { display: none }
-  #puzzle { grid-column: 1 / -1; text-align: center; text-decoration: none; padding: 14px; border-radius: 99px; background: var(--card); color: var(--ink); font-weight: 700; box-shadow: 0 4px 0 #0003 }
+  nav[hidden], #wardrobe[hidden], #shop[hidden] { display: none }
+  #puzzle { text-align: center; text-decoration: none; padding: 14px; border-radius: 99px; background: var(--card); color: var(--ink); font-weight: 700; box-shadow: 0 4px 0 #0003 }
   #wardrobe { background: var(--card); border-radius: 22px; padding: 12px; display: grid; gap: 8px; text-align: left }
   #wardrobe .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px }
   #wardrobe button { flex: 1; padding: 10px 4px; font-size: 14px; background: var(--bg); touch-action: manipulation }
   #wardrobe button[aria-pressed=true] { background: var(--plum); color: #fff }
+  #shop { background: var(--card); border-radius: 22px; padding: 12px; display: grid; gap: 8px }
+  #shop button { background: var(--bg); touch-action: manipulation }
+  #shop button[aria-pressed=true] { background: var(--plum); color: #fff }
+  #coins { font-weight: 700; white-space: nowrap }
+  canvas { position: relative }
+  #stage.glow::before { content: ''; position: absolute; inset: 12% 8%; border-radius: 50%; background: radial-gradient(closest-side, #ffd34dcc, #ff8ab855 60%, transparent); animation: glow 1.8s ease-in-out infinite alternate }
+  @keyframes glow { from { opacity: .45; transform: scale(.92) } to { opacity: 1; transform: scale(1.06) } }
   #turn { display: none; position: fixed; inset: 0; background: var(--bg); place-items: center; padding: 24px }
   @media (orientation: landscape) and (max-height: 500px) { #turn { display: grid } main { display: none } }
   @media (prefers-reduced-motion: reduce) { .bit { display: none } }
 </style>
 <main>
   <header>
-    <div class="row"><h1><button id="title" aria-label="Rename your pet"></button></h1><span id="level"></span></div>
+    <div class="row"><h1><button id="title" aria-label="Rename your pet"></button></h1><span id="coins"></span><span id="level"></span></div>
     <div id="track" role="progressbar" aria-label="EXP" aria-valuemin="0" aria-valuemax="30"><div id="fill"></div></div>
     <div class="row"><small id="xp"></small><small id="next"></small></div>
   </header>
@@ -57,10 +64,17 @@
     <button id="talk">🎤 Hold to talk</button>
     <button id="feed"></button>
     <button id="swap">🔄 Change pet</button>
-    <button id="food" hidden>Add test food</button>
+    <button id="food" hidden>Add test food + coins</button>
     <button id="wear">👓 Wardrobe</button>
+    <button id="store">✨ Effects shop</button>
     <a id="puzzle" href="puzzle.html">🧩 Onigiri Puzzle</a>
   </nav>
+  <section id="shop" aria-label="Special effects shop" hidden>
+    <b>Special Effects</b>
+    <small>Win coins in the Onigiri Puzzle.</small>
+    <div id="effects" style="display:grid;gap:8px"></div>
+    <button id="close">Done</button>
+  </section>
   <section id="wardrobe" aria-label="Wardrobe" hidden>
     <b>Glasses</b><div class="chips" id="glasses"></div>
     <b>Necklace</b><div class="chips" id="necklace"></div>
@@ -231,7 +245,7 @@ function makeFriend([type, color, open]) {
 
 const $ = id => document.getElementById(id);
 const names = ['Ume', 'Nori', 'Sakura', 'Koko', 'Miso', 'Mikan', 'Sora', 'Yuzu'];
-let save = { pet: 1, xp: 0, food: 3, names: {}, wear: {} };
+let save = { pet: 1, xp: 0, food: 3, names: {}, wear: {}, coins: 0, fx: {} };
 try { Object.assign(save, JSON.parse(localStorage.getItem('onigiri'))); } catch {}
 const testing = new URLSearchParams(location.search).has('test');
 $('food').hidden = !testing;
@@ -256,6 +270,8 @@ function show() {
   const xp = save.xp % 30, lv = level();
   $('title').textContent = petName() + ' ✏️';
   $('level').textContent = 'Level ' + lv;
+  $('coins').textContent = '🪙 ' + save.coins;
+  $('stage').classList.toggle('glow', !!save.fx.glow);
   $('fill').style.width = xp / 30 * 100 + '%';
   $('track').setAttribute('aria-valuenow', xp);
   $('xp').textContent = xp + ' / 30 EXP';
@@ -388,6 +404,44 @@ function openWardrobe(open) {
 $('wear').onclick = () => openWardrobe(true);
 $('done').onclick = () => openWardrobe(false);
 
+// Special effects bought with puzzle coins. save.fx holds what is owned: true = switched on
+const effects = {
+  sparkle: { label: '✨ Sparkles', price: 30 },
+  glow: { label: '🌟 Magic glow', price: 50 },
+  party: { label: '🎊 Celebration dance', price: 80 }
+};
+const celebrate = () => { burst(['🎉', '⭐', '🎊'], 18); act('dance', 'Party time!', 2500); beep(523, 659, 784, 1047); };
+function shelf() {
+  $('effects').replaceChildren(...Object.entries(effects).map(([id, item]) => {
+    const b = document.createElement('button'), owned = id in save.fx;
+    b.textContent = item.label + (owned ? (save.fx[id] ? ' · On' : ' · Off') : ' · 🪙 ' + item.price);
+    b.setAttribute('aria-pressed', !!save.fx[id]);
+    b.onclick = () => {
+      wake();
+      if (!owned) {
+        if (save.coins < item.price) { beep(220, 180); return act('shake', `I need ${item.price - save.coins} more coins.`, 1800); }
+        save.coins -= item.price; save.fx[id] = true;
+      } else save.fx[id] = !save.fx[id];
+      show(); shelf();
+      if (!save.fx[id]) return act('love', 'Effect off.');
+      if (id === 'party') return celebrate();
+      beep(700, 900, 1100); if (id === 'sparkle') burst(['✨'], 10); act('love', 'So shiny!');
+    };
+    return b;
+  }));
+}
+function openShop(open) {
+  $('shop').hidden = !open; document.querySelector('nav').hidden = open;
+  if (open) shelf();
+}
+$('store').onclick = () => openShop(true);
+$('close').onclick = () => openShop(false);
+setInterval(() => { if (save.fx.sparkle && !asleep && !document.hidden) burst(['✨'], 1); }, 450);
+// reload the save if the phone brings back an old copy of this page (e.g. with the Back button)
+addEventListener('pageshow', e => {
+  if (e.persisted) try { Object.assign(save, JSON.parse(localStorage.getItem('onigiri'))); show(); } catch {}
+});
+
 function build() {
   if (pet) scene.remove(pet);
   pet = makeFriend(cast[save.pet]);
@@ -460,13 +514,14 @@ $('feed').onclick = () => {
   act('eat', 'Yum! +10 EXP', 1800);
   beep(400, 300, 400, 300);
   burst(['✨', '💗'], 6);
+  if (save.fx.party && level() === before) setTimeout(celebrate, 1800);
   if (level() > before) setTimeout(() => {
     beep(523, 659, 784, 1047);
     burst(['🎉', '⭐', '🎊'], 18);
     act(level() >= 5 ? 'dance' : 'jump', 'Level up! You reached level ' + level(), 3000);
   }, 1800);
 };
-$('food').onclick = () => { save.food++; show(); };
+$('food').onclick = () => { save.food++; save.coins += 50; show(); };
 $('swap').onclick = () => {
   wake(); save.pet = (save.pet + 1) % cast.length; build(); show(); beep(500, 700);
   act('jump', 'Hi, I am ' + petName() + '!');

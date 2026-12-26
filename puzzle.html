@@ -25,6 +25,7 @@
   <h1>Onigiri Puzzle 🧩</h1>
   <p>Put the scrambled picture pieces together to reveal an Onigiri.</p>
   <img id="peek" alt="The finished picture">
+  <p id="coins"></p>
   <p id="info" role="status"></p>
   <div id="board"></div>
   <div class="row">
@@ -56,6 +57,15 @@ const picture = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://w
 
 const $ = id => document.getElementById(id);
 let size = 3, order = [], picked = null, moves = 0;
+const prize = () => size === 3 ? 10 : 25;
+// coins live in the same save as the pet
+function wallet(add = 0) {
+  try {
+    const data = JSON.parse(localStorage.getItem('onigiri')) || {};
+    if (add) { data.coins = (data.coins || 0) + add; localStorage.setItem('onigiri', JSON.stringify(data)); }
+    return data.coins || 0;
+  } catch { return 0; }
+}
 const solved = () => order.every((piece, spot) => piece === spot);
 const bestKey = () => 'onigiri-puzzle-' + size;
 function best() { try { return +localStorage.getItem(bestKey()) || 0; } catch { return 0; } }
@@ -76,6 +86,7 @@ function draw() {
   const done = solved(), record = best();
   $('board').style.gridTemplateColumns = `repeat(${size}, 1fr)`;
   $('board').classList.toggle('done', done);
+  $('coins').textContent = `🪙 ${wallet()} coins · Win ${prize()} for this puzzle`;
   $('board').replaceChildren(...order.map((piece, spot) => {
     const b = document.createElement('button');
     b.style.backgroundImage = `url("${picture}")`;
@@ -86,7 +97,7 @@ function draw() {
     b.onclick = () => tap(spot);
     return b;
   }));
-  $('info').textContent = done ? `🎉 You did it in ${moves} moves!`
+  $('info').textContent = done ? `🎉 You did it in ${moves} moves! +${prize()} coins`
     : `Moves: ${moves}` + (record ? ` · Best: ${record}` : ' · Tap two pieces to swap them');
 }
 function tap(spot) {
@@ -95,6 +106,7 @@ function tap(spot) {
   else {
     if (picked !== spot) { [order[picked], order[spot]] = [order[spot], order[picked]]; moves++; }
     picked = null;
+    if (solved()) wallet(prize());
     if (solved() && (!best() || moves < best())) try { localStorage.setItem(bestKey(), moves); } catch {}
   }
   draw();
