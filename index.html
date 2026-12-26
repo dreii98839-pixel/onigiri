@@ -7,9 +7,13 @@
   @media (prefers-color-scheme: dark) { :root { --bg:#16231b; --ink:#eef3e6; --rice:#fffdf6; --plum:#e0607b } }
   * { box-sizing: border-box; margin: 0 }
   body { background: var(--bg); color: var(--ink); font: 17px/1.5 ui-rounded, system-ui, sans-serif }
-  main { max-width: 430px; min-height: 100vh; min-height: 100dvh; margin: auto; display: flex; flex-direction: column;
+  main { position: relative; max-width: 430px; min-height: 100vh; min-height: 100dvh; margin: auto; display: flex; flex-direction: column;
     align-items: center; gap: 24px; text-align: center;
     padding: calc(32px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom)) }
+  .sticky { position: absolute; right: 8px; top: calc(24px + env(safe-area-inset-top)); width: 88px; padding: 18px 6px 12px;
+    background: #ffe66d; color: #1f3327; font: 700 15px/1.45 "Marker Felt", "Comic Sans MS", cursive;
+    transform: rotate(6deg); box-shadow: 2px 6px 10px #0004; text-decoration: underline double; text-underline-offset: 3px }
+  .sticky::before { content: ''; position: absolute; top: -8px; left: 24px; width: 40px; height: 16px; background: #fff9; transform: rotate(-4deg) }
   h1 { font-size: 44px; line-height: 1.1 }
   svg { width: 55%; max-width: 220px; animation: bob 2s ease-in-out infinite }
   @keyframes bob { 50% { transform: translateY(-10px) rotate(3deg) } }
@@ -23,6 +27,7 @@
   @media (orientation: landscape) and (max-height: 500px) { #turn { display: grid } main { display: none } }
 </style>
 <main>
+  <aside class="sticky">Free onigiri at Lvl 10!</aside>
   <svg viewBox="0 0 200 190" role="img" aria-label="Onigiri Pet logo">
     <path d="M100 8C132 8 192 112 188 148S148 184 100 184 16 184 12 148 68 8 100 8Z" fill="#fffdf6" stroke="#1f3327" stroke-width="6"/>
     <rect x="64" y="134" width="72" height="50" rx="8" fill="#1f3327"/>
