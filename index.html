@@ -11,11 +11,14 @@
     align-items: center; gap: 24px; text-align: center;
     padding: calc(32px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom)) }
   h1 { font-size: 44px; line-height: 1.1 }
-  svg { width: 55%; max-width: 220px }
+  svg { width: 55%; max-width: 220px; animation: bob 2s ease-in-out infinite }
+  @keyframes bob { 50% { transform: translateY(-10px) rotate(3deg) } }
+  @media (prefers-reduced-motion: reduce) { svg { animation: none } }
   ol { width: 100%; text-align: left; background: var(--rice); color: #1f3327; border-radius: 24px; padding: 20px 20px 20px 44px }
   li { padding: 4px 0 }
   a { margin-top: auto; width: 100%; padding: 18px; border-radius: 99px; background: var(--plum);
-    color: #fff; font-weight: 700; font-size: 20px; text-decoration: none }
+    color: #fff; font-weight: 700; font-size: 20px; text-decoration: none; box-shadow: 0 5px 0 #0003 }
+  a:active { transform: translateY(4px); box-shadow: none }
   #turn { display: none; position: fixed; inset: 0; background: var(--bg); place-items: center; padding: 24px; text-align: center; font-size: 22px }
   @media (orientation: landscape) and (max-height: 500px) { #turn { display: grid } main { display: none } }
 </style>
@@ -28,14 +31,16 @@
     <path d="M87 105q13 14 26 0" fill="none" stroke="#1f3327" stroke-width="5" stroke-linecap="round"/>
   </svg>
   <h1>Onigiri Pet</h1>
+  <p>Your snack buddy is waiting for you.</p>
   <ol>
     <li>Buy an onigiri.</li>
     <li>Scan the QR code on its container.</li>
-    <li>Meet your onigiri friends.</li>
+    <li>Feed your pet and watch it level up!</li>
   </ol>
   <a href="pet.html">Start</a>
 </main>
 <div id="turn">Turn your phone upright to play.</div>
 <script>
+  try { if (localStorage.getItem('onigiri')) document.querySelector('a').textContent = 'Continue'; } catch {}
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 </script>

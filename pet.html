@@ -3,30 +3,50 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>My Onigiri Pet</title>
 <style>
-  :root { color-scheme: light dark; --bg:#eef3e6; --ink:#1f3327; --card:#fffdf6; --plum:#c63d5a }
-  @media (prefers-color-scheme: dark) { :root { --bg:#16231b; --ink:#eef3e6; --card:#27392d } }
+  :root { color-scheme: light dark; --bg:#eef3e6; --ink:#1f3327; --card:#fffdf6; --plum:#c63d5a; --glow:#fff7d6; --floor:#d5e3c2 }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16231b; --ink:#eef3e6; --card:#27392d; --glow:#35503d; --floor:#1d2e23 } }
   * { box-sizing: border-box; margin: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
   body { background: var(--bg); color: var(--ink); font: 16px/1.4 ui-rounded, system-ui, sans-serif }
   main { height: 100vh; height: 100dvh; max-width: 430px; margin: auto; display: flex; flex-direction: column; text-align: center; gap: 8px;
     padding: calc(12px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom)) }
-  h1 { font-size: 24px } progress { width: 100%; accent-color: var(--plum) }
-  #stage { flex: 1; min-height: 0; touch-action: manipulation }
+  header { background: var(--card); border-radius: 22px; padding: 10px 16px }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 8px }
+  h1 { font-size: 20px }
+  #level { background: var(--plum); color: #fff; font-weight: 700; border-radius: 99px; padding: 3px 12px; white-space: nowrap }
+  #track { height: 14px; background: #8884; border-radius: 99px; overflow: hidden; margin: 8px 0 4px }
+  #fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--plum), #ff9a76); border-radius: 99px; transition: width .6s }
+  small { font-size: 13px; opacity: .8 }
+  #say { align-self: center; background: var(--card); border-radius: 18px; padding: 8px 16px; font-weight: 700; position: relative; margin-bottom: 4px }
+  #say::after { content: ''; position: absolute; left: 50%; bottom: -7px; margin-left: -7px; border: 7px solid transparent; border-bottom: 0; border-top-color: var(--card) }
+  #stage { flex: 1; min-height: 0; position: relative; overflow: hidden; touch-action: manipulation; border-radius: 28px;
+    background: radial-gradient(circle at 50% 42%, var(--glow) 0 30%, transparent 62%), linear-gradient(transparent 74%, var(--floor) 74%) }
+  canvas { display: block }
+  .bit { position: absolute; pointer-events: none; font-size: 26px; animation: rise 1.3s ease-out forwards }
+  @keyframes rise { to { transform: translate(var(--dx), -140px) rotate(var(--turn)); opacity: 0 } }
   nav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
-  button { padding: 14px; border: 0; border-radius: 99px; background: var(--card); color: var(--ink); font: 700 16px ui-rounded, system-ui, sans-serif; touch-action: none }
+  button { padding: 14px; border: 0; border-radius: 99px; background: var(--card); color: var(--ink); font: 700 16px ui-rounded, system-ui, sans-serif; touch-action: none; box-shadow: 0 4px 0 #0003 }
+  button:active { transform: translateY(3px); box-shadow: 0 1px 0 #0003 }
+  h1 button { font: inherit; padding: 0; background: none; box-shadow: none; touch-action: manipulation }
+  #swap, #food { touch-action: manipulation }
   #talk { background: var(--plum); color: #fff }
+  #feed.empty { opacity: .55 }
   #turn { display: none; position: fixed; inset: 0; background: var(--bg); place-items: center; padding: 24px }
   @media (orientation: landscape) and (max-height: 500px) { #turn { display: grid } main { display: none } }
+  @media (prefers-reduced-motion: reduce) { .bit { display: none } }
 </style>
 <main>
-  <h1 id="title"></h1>
-  <progress id="bar" max="30"></progress>
+  <header>
+    <div class="row"><h1><button id="title" aria-label="Rename your pet"></button></h1><span id="level"></span></div>
+    <div id="track" role="progressbar" aria-label="EXP" aria-valuemin="0" aria-valuemax="30"><div id="fill"></div></div>
+    <div class="row"><small id="xp"></small><small id="next"></small></div>
+  </header>
   <p id="say" role="status">Tap your pet!</p>
   <div id="stage"></div>
   <nav>
-    <button id="talk">Hold to talk</button>
+    <button id="talk">🎤 Hold to talk</button>
     <button id="feed"></button>
-    <button id="swap">Change pet</button>
-    <button id="food">Add test food</button>
+    <button id="swap">🔄 Change pet</button>
+    <button id="food" hidden>Add test food</button>
   </nav>
 </main>
 <div id="turn">Turn your phone upright to play.</div>
@@ -41,7 +61,7 @@ const shapes = {
 };
 
 function makeFriend([type, color, open]) {
-  const T = THREE, g = new T.Group(), p = shapes[type];
+  const T = THREE, g = new T.Group(), p = shapes[type], parts = g.userData = { eyes: [], arms: [] };
   const mat = c => new T.MeshStandardMaterial({ color: c, roughness: .75, side: T.DoubleSide });
   const skin = mat('#fff1e6'); skin.emissive.set('#2a1c14');
   const add = (geo, m, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => {
@@ -71,15 +91,17 @@ function makeFriend([type, color, open]) {
       skin, 0, 0, -.07);
   } else add(lathe(p, 1, 0, Math.PI * 2), skin);                          // round head
   for (const s of [-1, 1]) {
-    stick(ball(.022), mat('#1a0f0c'), s * .075, -.02, 0, 1, 1.15, .5);    // eye
-    stick(ball(.007), mat('#ffffff'), s * .068, -.01, .013);
+    parts.eyes.push(stick(ball(.022), mat('#1a0f0c'), s * .075, -.02, 0, 1, 1.15, .5),   // eye
+      stick(ball(.007), mat('#ffffff'), s * .068, -.01, .013));
     stick(ball(.032), mat('#f4483f'), s * .11, -.06, -.002, 1.1, .8, .2); // cheek
-    add(new T.CapsuleGeometry(.032, .08, 4, 10), skin, s * .11, -.22, 0).rotation.z = s * 1.15; // arm
+    const arm = add(new T.CapsuleGeometry(.032, .08, 4, 10), skin, s * .11, -.22, 0);      // arm
+    arm.rotation.z = s * 1.15; arm.userData.side = s; parts.arms.push(arm);
     add(new T.CapsuleGeometry(.04, .07, 4, 10), skin, s * .055, -.32, 0).rotation.z = s * .25;  // leg
   }
   add(ball(.095), skin, 0, -.21, 0, 1, 1.15, .9);                         // body
-  if (open) stick(new T.CircleGeometry(.026, 20, Math.PI, Math.PI), mat('#c9707c'), 0, -.05, .004);
-  else stick(new T.TorusGeometry(.017, .004, 8, 16, Math.PI), mat('#3a1a14'), 0, -.055, .004).rotateZ(Math.PI);
+  if (open) parts.mouth = stick(new T.CircleGeometry(.026, 20, Math.PI, Math.PI), mat('#c9707c'), 0, -.05, .004);
+  else parts.mouth = stick(new T.TorusGeometry(.017, .004, 8, 16, Math.PI), mat('#3a1a14'), 0, -.055, .004).rotateZ(Math.PI);
+  parts.mouthY = parts.mouth.scale.y;
 
   if (type === 'rice') {                                                  // seaweed wrap
     const nori = new T.Shape().moveTo(-.09, .055).lineTo(.09, .055).lineTo(.085, .17)
@@ -99,57 +121,133 @@ function makeFriend([type, color, open]) {
 
 
 const $ = id => document.getElementById(id);
-let save = { pet: 1, xp: 0, food: 3 };
+const names = ['Ume', 'Nori', 'Sakura', 'Koko', 'Miso', 'Mikan', 'Sora', 'Yuzu'];
+let save = { pet: 1, xp: 0, food: 3, names: {} };
 try { Object.assign(save, JSON.parse(localStorage.getItem('onigiri'))); } catch {}
+const testing = new URLSearchParams(location.search).has('test');
+$('food').hidden = !testing;
+
 THREE.ColorManagement.legacyMode = false;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35, 1, .1, 10);
 const view = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 view.outputEncoding = THREE.sRGBEncoding;
 view.setPixelRatio(Math.min(devicePixelRatio, 2));
 $('stage').appendChild(view.domElement);
-cam.position.set(0, 0, 1.6);
 const sun = new THREE.DirectionalLight('#fff', .6); sun.position.set(-1, 2, 2);
 scene.add(sun, new THREE.HemisphereLight('#fff', '#b8a894', .8));
+const shadow = new THREE.Mesh(new THREE.CircleGeometry(.2, 32),
+  new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: .18, depthWrite: false }));
+shadow.rotation.x = -Math.PI / 2; shadow.position.y = -.398; scene.add(shadow);
 
-let pet, hat, snack, action = 'idle', until = 0, talking = false;
+let pet, hat, snack, action = 'idle', from = 0, until = 0, talking = false, touched = performance.now(), asleep = false;
 const level = () => 1 + Math.floor(save.xp / 30);
+const petName = () => save.names[save.pet] || names[save.pet];
+
 function show() {
-  $('title').textContent = 'Level ' + level();
-  $('bar').value = save.xp % 30;
-  $('feed').textContent = 'Feed (' + save.food + ')';
+  const xp = save.xp % 30, lv = level();
+  $('title').textContent = petName() + ' ✏️';
+  $('level').textContent = 'Level ' + lv;
+  $('fill').style.width = xp / 30 * 100 + '%';
+  $('track').setAttribute('aria-valuenow', xp);
+  $('xp').textContent = xp + ' / 30 EXP';
+  $('next').textContent = lv < 3 ? '🎉 Party hat at Level 3' : lv < 5 ? '💃 Dance at Level 5' : 'All rewards unlocked!';
+  $('feed').textContent = '🍙 Feed (' + save.food + ')';
+  $('feed').classList.toggle('empty', !save.food);
   try { localStorage.setItem('onigiri', JSON.stringify(save)); } catch {}
 }
 function build() {
   if (pet) scene.remove(pet);
   pet = makeFriend(cast[save.pet]);
-  hat = new THREE.Mesh(new THREE.ConeGeometry(.09, .16, 24), new THREE.MeshStandardMaterial({ color: '#c63d5a' }));
-  hat.position.set(0, .29, 0); pet.add(hat);                 // unlocked at level 3
+  // party hat, tilted on top of the head (unlocked at level 3)
+  hat = new THREE.Group();
+  hat.add(new THREE.Mesh(new THREE.ConeGeometry(.055, .11, 24), new THREE.MeshStandardMaterial({ color: '#c63d5a' })));
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(.018, 12, 10), new THREE.MeshStandardMaterial({ color: '#ffd34d' }));
+  pom.position.y = .062; hat.add(pom);
+  hat.position.set(.04, cast[save.pet][0] === 'rice' ? .285 : .252, 0);
+  hat.rotation.z = -.35;
+  pet.add(hat);
   scene.add(pet);
 }
-function act(name, text, ms = 1200) { action = name; until = performance.now() + ms; $('say').textContent = text; }
 
+// Little sounds, made in code so there are no files to download
+let ctx;
+function wake() {
+  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume();
+}
+function beep(...notes) {
+  if (!ctx) return;
+  notes.forEach((f, i) => {
+    const o = ctx.createOscillator(), v = ctx.createGain(), t = ctx.currentTime + i * .09;
+    o.frequency.value = f; v.gain.setValueAtTime(.12, t); v.gain.exponentialRampToValueAtTime(.001, t + .12);
+    o.connect(v); v.connect(ctx.destination); o.start(t); o.stop(t + .13);
+  });
+}
+// Emoji that float up from the pet
+function burst(icons, count) {
+  for (let i = 0; i < count; i++) {
+    const b = document.createElement('span');
+    b.className = 'bit'; b.textContent = icons[i % icons.length];
+    b.style.left = 20 + Math.random() * 60 + '%'; b.style.top = 45 + Math.random() * 25 + '%';
+    b.style.setProperty('--dx', (Math.random() * 80 - 40) + 'px');
+    b.style.setProperty('--turn', (Math.random() * 90 - 45) + 'deg');
+    b.onanimationend = () => b.remove();
+    $('stage').appendChild(b);
+    setTimeout(() => b.remove(), 1600);
+  }
+}
+function act(name, text, ms = 1200) {
+  action = name; from = touched = performance.now(); until = from + ms; asleep = false; $('say').textContent = text;
+}
+
+let taps = [];
 view.domElement.onpointerdown = e => {
-  const box = view.domElement.getBoundingClientRect();
-  if (e.clientY - box.top < box.height * .55) act('giggle', 'Hehe, that tickles!');
-  else act('jump', 'Boing!');
+  wake();
+  if (asleep) { beep(330, 440); return act('jump', 'Oh! I was napping.'); }
+  const now = performance.now();
+  taps = taps.filter(t => now - t < 2000).concat(now);
+  if (taps.length > 5) { beep(220, 180); return act('shake', 'Hey, that is too many pokes!', 1500); }
+  const box = view.domElement.getBoundingClientRect(), y = (e.clientY - box.top) / box.height;
+  if (y < .35) { beep(660, 880); burst(['💗'], 4); act('love', 'I like head pats!'); }
+  else if (y < .6) { beep(880, 990, 880); act('giggle', 'Hehe, that tickles!'); }
+  else { beep(300, 600); act('jump', 'Boing!'); }
 };
 $('feed').onclick = () => {
-  if (!save.food) return act('shake', 'No food left. Buy an onigiri to get more.', 1500);
+  wake();
+  if (action === 'eat' && performance.now() < until) return;
+  if (!save.food) { beep(220, 180); return act('shake', 'I am out of food. Buy an onigiri!', 2000); }
   const before = level();
   save.food--; save.xp += 10; show();
-  if (!snack) { snack = new THREE.Mesh(new THREE.SphereGeometry(.05, 16, 12), new THREE.MeshStandardMaterial({ color: '#e8903a' })); scene.add(snack); }
-  act('eat', 'Yum! +10 EXP');
-  if (level() > before) act(level() >= 5 ? 'dance' : 'jump', 'Level up! You reached level ' + level(), 2500);
+  if (!snack) {                                              // a tiny rice ball
+    snack = new THREE.Group();
+    const rice = new THREE.Mesh(new THREE.ConeGeometry(.055, .085, 3), new THREE.MeshStandardMaterial({ color: '#fffdf6' }));
+    const wrap = new THREE.Mesh(new THREE.BoxGeometry(.038, .035, .065), new THREE.MeshStandardMaterial({ color: '#111' }));
+    wrap.position.y = -.027; snack.add(rice, wrap); scene.add(snack);
+  }
+  act('eat', 'Yum! +10 EXP', 1800);
+  beep(400, 300, 400, 300);
+  burst(['✨', '💗'], 6);
+  if (level() > before) setTimeout(() => {
+    beep(523, 659, 784, 1047);
+    burst(['🎉', '⭐', '🎊'], 18);
+    act(level() >= 5 ? 'dance' : 'jump', 'Level up! You reached level ' + level(), 3000);
+  }, 1800);
 };
 $('food').onclick = () => { save.food++; show(); };
-$('swap').onclick = () => { save.pet = (save.pet + 1) % cast.length; build(); show(); act('jump', 'Hello!'); };
+$('swap').onclick = () => {
+  wake(); save.pet = (save.pet + 1) % cast.length; build(); show(); beep(500, 700);
+  act('jump', 'Hi, I am ' + petName() + '!');
+};
+$('title').onclick = () => {
+  const name = (prompt('Name your pet', petName()) || '').trim().slice(0, 12);
+  if (name) { save.names[save.pet] = name; show(); act('jump', 'I love my name!'); }
+};
 
 // Talk back: record while the button is held, then replay higher
-let ctx, rec, held = false;
+let rec, held = false;
 async function start(e) {
   e.preventDefault(); held = true;
   $('talk').setPointerCapture(e.pointerId);
-  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume();
+  wake(); act('idle', 'Listening...', 0);
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     if (!held) return stream.getTracks().forEach(t => t.stop());
@@ -175,21 +273,42 @@ $('talk').onpointerdown = start;
 $('talk').onpointerup = $('talk').onpointercancel = stop;
 
 build(); show();
+act('love', (new Date().getHours() < 12 ? 'Good morning!' : new Date().getHours() < 18 ? 'Good afternoon!' : 'Good evening!') + ' Tap me!', 1500);
+let width = 0, height = 0;
 view.setAnimationLoop(now => {
   const w = $('stage').clientWidth, h = $('stage').clientHeight;
   if (!w || !h) return;
-  view.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix();
+  if (w !== width || h !== height) {
+    width = w; height = h; view.setSize(w, h); cam.aspect = w / h;
+    cam.position.set(0, 0, Math.max(1.45, 1.05 * h / w));     // keep the whole pet in view
+    cam.updateProjectionMatrix();
+  }
   if (now > until) action = 'idle';
-  const s = now / 1000;
-  pet.position.set(0, .03, 0); pet.rotation.set(0, 0, 0); pet.scale.set(1, 1 + Math.sin(s * 2) * .015, 1);
-  if (action === 'jump') pet.position.y += Math.abs(Math.sin(s * 8)) * .12;
-  if (action === 'giggle') pet.rotation.z = Math.sin(s * 25) * .12;
-  if (action === 'shake') pet.rotation.y = Math.sin(s * 12) * .5;
-  if (action === 'eat') pet.scale.y = 1 + Math.sin(s * 18) * .08;
-  if (action === 'dance') { pet.rotation.y = s * 6; pet.position.y += Math.abs(Math.sin(s * 7)) * .08; }
+  if (!asleep && action === 'idle' && !talking && !held && now - touched > 30000) { asleep = true; $('say').textContent = 'Zzz...'; }
+  const s = now / 1000, t = (now - from) / 1000, { eyes, arms, mouth, mouthY } = pet.userData;
+  pet.position.set(0, 0, 0); pet.rotation.set(0, Math.sin(s * .7) * .08, 0); pet.scale.set(1, 1 + Math.sin(s * (asleep ? 1 : 2)) * .015, 1);
+  if (action === 'jump') pet.position.y += Math.abs(Math.sin(t * 8)) * .1;
+  if (action === 'giggle') pet.rotation.z = Math.sin(s * 25) * .1;
+  if (action === 'love') pet.rotation.z = Math.sin(t * 6) * .12;
+  if (action === 'shake') pet.rotation.y = Math.sin(t * 12) * .5;
+  if (action === 'eat') pet.scale.y = t > .5 ? 1 + Math.sin(s * 18) * .05 : 1;
+  if (action === 'dance') { pet.rotation.y = s * 6; pet.position.y += Math.abs(Math.sin(s * 7)) * .07; }
   if (talking) pet.scale.y = 1 + Math.abs(Math.sin(s * 14)) * .07;
+
+  const blink = asleep || action === 'love' || s % 3.5 < .12;
+  eyes.forEach(o => o.scale.y = (blink ? .12 : 1) * (o.geometry.parameters.radius > .01 ? 1.15 : 1));
+  const cheer = action === 'jump' || action === 'dance' || action === 'love';
+  arms.forEach(a => a.rotation.z = a.userData.side * (cheer ? 2.2 + Math.sin(s * 14) * .25 : 1.15 + Math.sin(s * 2) * .08));
+  mouth.scale.y = mouthY * (talking || (action === 'eat' && t > .5) ? .4 + Math.abs(Math.sin(s * 14)) * 1.2 : 1);
+
   hat.visible = level() >= 3;
-  if (snack) { snack.visible = action === 'eat'; snack.position.set(0, -.05, .25 - Math.sin(s * 9) * .03); }
+  shadow.scale.setScalar(1 - pet.position.y * 2);
+  if (snack) {                                               // food flies up to the mouth
+    const fly = Math.min(t / .5, 1);
+    snack.visible = action === 'eat';
+    snack.position.set(0, -.35 + fly * .28, .3);
+    snack.scale.setScalar(t < .5 ? 1 : Math.max(0, 1 - (t - .5) / 1.2));
+  }
   view.render(scene, cam);
 });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
