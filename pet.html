@@ -57,7 +57,8 @@
   @keyframes glow { from { opacity: .45; transform: scale(.92) } to { opacity: 1; transform: scale(1.06) } }
   #turn { display: none; position: fixed; inset: 0; background: var(--bg); place-items: center; padding: 24px }
   @media (orientation: landscape) and (max-height: 500px) { #turn { display: grid } main { display: none } }
-  @media (prefers-reduced-motion: reduce) { .bit, .spark { display: none } }
+  @media (prefers-reduced-motion: reduce) { .bit { display: none } .spark { animation-name: fade } }
+  @keyframes fade { 50% { opacity: 1 } }
 </style>
 <main>
   <header>
@@ -443,7 +444,7 @@ function openShop(open) {
 }
 $('store').onclick = () => openShop(true);
 $('close').onclick = () => openShop(false);
-setInterval(() => { if (save.fx.sparkle && !asleep && !document.hidden) sparkle(); }, 160);
+setInterval(() => { if (save.fx.sparkle && !document.hidden) sparkle(); }, 160);
 // reload the save if the phone brings back an old copy of this page (e.g. with the Back button)
 addEventListener('pageshow', e => {
   if (e.persisted) try { Object.assign(save, JSON.parse(localStorage.getItem('onigiri'))); show(); } catch {}
