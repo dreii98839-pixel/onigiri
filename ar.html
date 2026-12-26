@@ -9,21 +9,117 @@
 const cast = [['mochi','#8e5fc0',false], ['rice','#111111',true], ['mochi','#ef5b72',true], ['rice','#2b0d08',false],
   ['rice','#3a1009',true], ['mochi','#f57c18',false], ['rice','#0b0b35',false], ['mochi','#efa820',true]];
 const shapes = {
-  rice:  [[0,-.14],[.15,-.13],[.21,-.07],[.215,0],[.18,.09],[.12,.17],[.06,.215],[0,.23]],
+  rice:  [],
   mochi: [[0,-.14],[.16,-.125],[.225,-.05],[.23,.02],[.20,.11],[.13,.175],[.06,.2],[0,.205]]
 };
 
+// Rounded triangle: gently curved sides (PUFF), round corners (R), front face at z = .14
+const R = .085, PUFF = .017, EDGE = .06;
+const CORNERS = [[.163,-.085], [0,.148], [-.163,-.085]];
+// inner curve as [x, y, outward x, outward y]; growing it by R gives the outline
+const CORE = (() => {
+  const sides = CORNERS.map(([ax, ay], i) => {
+    const [bx, by] = CORNERS[(i + 1) % 3], len = Math.hypot(bx - ax, by - ay);
+    const radius = (len * len / 4 + PUFF * PUFF) / (2 * PUFF), normal = Math.atan2(ax - bx, by - ay);
+    return { normal, radius, half: Math.asin(len / 2 / radius),
+      cx: (ax + bx) / 2 - Math.cos(normal) * (radius - PUFF), cy: (ay + by) / 2 - Math.sin(normal) * (radius - PUFF) };
+  });
+  const core = [];
+  sides.forEach((side, i) => {
+    const prev = sides[(i + 2) % 3], [ax, ay] = CORNERS[i], from = prev.normal + prev.half;
+    const turn = (side.normal - side.half - from + Math.PI * 4) % (Math.PI * 2);
+    for (let k = 0; k <= 24; k++) {                                        // round corner
+      const a = from + turn * k / 24;
+      core.push([ax, ay, Math.cos(a), Math.sin(a)]);
+    }
+    for (let k = 1; k < 24; k++) {                                         // curved side
+      const a = side.normal - side.half + side.half * 2 * k / 24;
+      core.push([side.cx + Math.cos(a) * side.radius, side.cy + Math.sin(a) * side.radius, Math.cos(a), Math.sin(a)]);
+    }
+  });
+  return core;
+})();
+
+function riceGeometry() {
+  const ring = (r, z) => CORE.map(([x, y, dx, dy]) => [x + dx * r, y + dy * r, z]);
+  const rings = [], steps = 14;
+  for (let side = -1; side <= 1; side += 2) for (let k = 0; k <= steps; k++) {   // back edge, then front edge
+    const a = (side < 0 ? steps - k : k) / steps * Math.PI / 2;
+    rings.push(ring(R - EDGE + EDGE * Math.cos(a), side * (.07 + .07 * Math.sin(a))));
+  }
+  const n = CORE.length, points = rings.flat(), faces = [];
+  for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < n; i++) {
+    const a = j * n + i, b = j * n + (i + 1) % n;
+    faces.push(a, b, b + n, a, b + n, a + n);
+  }
+  const back = points.push([0, 0, -.14]) - 1, face = points.push([0, 0, .14]) - 1, last = (rings.length - 1) * n;
+  for (let i = 0; i < n; i++) faces.push(back, (i + 1) % n, i, face, last + i, last + (i + 1) % n);
+  return { points, faces };
+}
+
+// height of the rice surface at (x, y), used to lay the seaweed on it
+function riceZ(x, y) {
+  let best = Infinity, inside = true;
+  CORE.forEach(([ax, ay], i) => {
+    const [bx, by] = CORE[(i + 1) % CORE.length], ex = bx - ax, ey = by - ay, sq = ex * ex + ey * ey;
+    if (ex * (y - ay) - ey * (x - ax) < -1e-12) inside = false;
+    const t = sq ? Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / sq)) : 0;
+    best = Math.min(best, Math.hypot(x - ax - ex * t, y - ay - ey * t));
+  });
+  const depth = inside ? EDGE : Math.max(0, Math.min(EDGE, R - best));
+  return .07 + .07 * Math.sqrt(1 - (1 - depth / EDGE) ** 2);
+}
+
+// highest point of the outline at x
+function riceTop(x) {
+  let top = 0;
+  CORE.forEach(([ax, ay, adx, ady], i) => {
+    const [bx, by, bdx, bdy] = CORE[(i + 1) % CORE.length];
+    const x1 = ax + adx * R, y1 = ay + ady * R, x2 = bx + bdx * R, y2 = by + bdy * R;
+    if (x1 !== x2 && (x - x1) * (x - x2) <= 0) top = Math.max(top, y1 + (y2 - y1) * (x - x1) / (x2 - x1));
+  });
+  return top;
+}
+
+// seaweed strip: up the front, over the top, down the back
+function noriGeometry() {
+  const columns = 16, rows = 40, points = [], faces = [];
+  for (let i = 0; i <= columns; i++) {
+    const u = i / columns * 2 - 1, front = [];
+    for (let k = 0; k <= rows; k++) {
+      const x = u * (.08 - .012 * k / rows), top = riceTop(x);
+      const y = .045 + (top - .045) * Math.sin(k / rows * Math.PI / 2);
+      front.push([x, y + .004 * (k / rows) ** 6, riceZ(x, y) + .004]);
+    }
+    points.push(...front, ...front.map(([x, y, z]) => [x, y, -z]).reverse());
+  }
+  const len = (rows + 1) * 2;
+  for (let i = 0; i < columns; i++) for (let k = 0; k < len - 1; k++) {
+    const a = i * len + k, b = a + len;
+    faces.push(a, b, b + 1, a, b + 1, a + 1);
+  }
+  return { points, faces };
+}
+
+function mesh(T, { points, faces }) {
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(points.flat(), 3));
+  geo.setIndex(faces);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function makeFriend([type, color, open]) {
-  const T = AFRAME.THREE, g = new T.Group(), p = shapes[type];
+  const T = AFRAME.THREE, g = new T.Group(), p = shapes[type].length ? new AFRAME.THREE.SplineCurve(shapes[type].map(q => new AFRAME.THREE.Vector2(...q))).getPoints(64).map(v => [v.x, v.y]) : [];
   const mat = c => new T.MeshStandardMaterial({ color: c, roughness: .75, side: T.DoubleSide });
   const skin = mat('#fff1e6'); skin.emissive.set('#2a1c14');
   const add = (geo, m, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => {
     const o = new T.Mesh(geo, m);
     o.position.set(x, y, z); o.scale.set(sx, sy, sz); g.add(o); return o;
   };
-  const ball = r => new T.SphereGeometry(r, 20, 14);
+  const ball = r => new T.SphereGeometry(r, 40, 28);
   const lathe = (pts, grow, from, length) =>
-    new T.LatheGeometry(pts.map(([r, y]) => new T.Vector2(r * grow, y * grow)), 32, from, length);
+    new T.LatheGeometry(pts.map(([r, y]) => new T.Vector2(r * grow, y * grow)), 64, from, length);
   // how far forward the head surface is at (x, y)
   const front = (x, y) => {
     if (type === 'rice') return .14;                                      // flat front
@@ -37,27 +133,21 @@ function makeFriend([type, color, open]) {
     o.lookAt(type === 'rice' ? x : x * 2, y, z * 2); return o;
   };
 
-  if (type === 'rice') {                                                  // triangle head
-    const tri = new T.Shape().moveTo(.06, .14).lineTo(.19, -.07).quadraticCurveTo(.24, -.13, .16, -.13)
-      .lineTo(-.16, -.13).quadraticCurveTo(-.24, -.13, -.19, -.07).lineTo(-.06, .14).quadraticCurveTo(0, .25, .06, .14);
-    add(new T.ExtrudeGeometry(tri, { depth: .14, bevelThickness: .07, bevelSize: .045, bevelSegments: 8, curveSegments: 16 }),
-      skin, 0, 0, -.07);
-  } else add(lathe(p, 1, 0, Math.PI * 2), skin);                          // round head
+  if (type === 'rice') add(mesh(T, riceGeometry()), skin);                // soft onigiri triangle
+  else add(lathe(p, 1, 0, Math.PI * 2), skin);                          // round head
   for (const s of [-1, 1]) {
     stick(ball(.022), mat('#1a0f0c'), s * .075, -.02, 0, 1, 1.15, .5);    // eye
     stick(ball(.007), mat('#ffffff'), s * .068, -.01, .013);
     stick(ball(.032), mat('#f4483f'), s * .11, -.06, -.002, 1.1, .8, .2); // cheek
-    add(new T.CapsuleGeometry(.032, .08, 4, 10), skin, s * .11, -.22, 0).rotation.z = s * 1.15; // arm
-    add(new T.CapsuleGeometry(.04, .07, 4, 10), skin, s * .055, -.32, 0).rotation.z = s * .25;  // leg
+    add(new T.CapsuleGeometry(.032, .08, 12, 32), skin, s * .11, -.22, 0).rotation.z = s * 1.15; // arm
+    add(new T.CapsuleGeometry(.04, .07, 12, 32), skin, s * .055, -.32, 0).rotation.z = s * .25;  // leg
   }
   add(ball(.095), skin, 0, -.21, 0, 1, 1.15, .9);                         // body
-  if (open) stick(new T.CircleGeometry(.026, 20, Math.PI, Math.PI), mat('#c9707c'), 0, -.05, .004);
-  else stick(new T.TorusGeometry(.017, .004, 8, 16, Math.PI), mat('#3a1a14'), 0, -.055, .004).rotateZ(Math.PI);
+  if (open) stick(new T.CircleGeometry(.026, 40, Math.PI, Math.PI), mat('#c9707c'), 0, -.05, .004);
+  else stick(new T.TorusGeometry(.017, .004, 12, 32, Math.PI), mat('#3a1a14'), 0, -.055, .004).rotateZ(Math.PI);
 
   if (type === 'rice') {                                                  // seaweed wrap
-    const nori = new T.Shape().moveTo(-.09, .055).lineTo(.09, .055).lineTo(.085, .17)
-      .quadraticCurveTo(.06, .22, 0, .22).quadraticCurveTo(-.06, .22, -.085, .17);
-    add(new T.ShapeGeometry(nori), mat(color), 0, 0, .143);
+    add(mesh(T, noriGeometry()), mat(color));
   } else {                                                                // leaf and flower
     stick(ball(.07), mat('#66741a'), -.025, .13, .008, 1.35, .85, .15).rotateZ(-.4);
     stick(new T.BoxGeometry(.15, .006, .006), mat('#39440d'), -.025, .13, .022).rotateZ(-.4);
