@@ -48,6 +48,14 @@
   #wardrobe .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px }
   #wardrobe button { flex: 1; padding: 10px 4px; font-size: 14px; background: var(--bg); touch-action: manipulation }
   #wardrobe button[aria-pressed=true] { background: var(--plum); color: #fff }
+  .tabs { display: flex; gap: 6px }
+  #wardrobe [hidden] { display: none }
+  #clothes { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; align-items: center; padding: 14px calc(50% - 39px) }
+  #clothes::-webkit-scrollbar { display: none }
+  #wardrobe #clothes button { flex: 0 0 78px; width: 78px; height: 78px; border-radius: 50%; border: 3px solid #fff; padding: 2px; font-size: 11px; line-height: 1.2;
+    scroll-snap-align: center; touch-action: pan-x; transition: scale .15s }
+  #wardrobe #clothes button span { display: block; font-size: 24px }
+  #wardrobe #clothes button.mid { background: #ffd34d; color: #1f3327 }
   #shop { background: var(--card); border-radius: 22px; padding: 12px; display: grid; gap: 8px }
   #shop button { background: var(--bg); touch-action: manipulation }
   #shop button[aria-pressed=true] { background: var(--plum); color: #fff }
@@ -84,8 +92,12 @@
     <button id="close">Done</button>
   </section>
   <section id="wardrobe" aria-label="Wardrobe" hidden>
-    <b>Glasses</b><div class="chips" id="glasses"></div>
-    <b>Necklace</b><div class="chips" id="necklace"></div>
+    <div class="tabs">
+      <button data-tab="clothes">👕 Clothes</button><button data-tab="glasses">👓 Glasses</button><button data-tab="necklace">📿 Necklace</button>
+    </div>
+    <div id="clothes" data-panel="clothes" aria-label="Swipe to choose clothes"></div>
+    <div class="chips" id="glasses" data-panel="glasses"></div>
+    <div class="chips" id="necklace" data-panel="necklace"></div>
     <button id="done">Done</button>
   </section>
 </main>
@@ -310,11 +322,156 @@ const shaped = {
   sharp: { lens: [[100,136],[155,142],[148,160],[130,166],[108,156]], mid: [128,150], outer: [100,137], inner: [154,143],
     top: '#0b0b0f', bottom: '#c63d5a', rim: '#0b0b0f' }
 };
+// Clothes. The body is an egg shape, so each garment is a slightly bigger shell around it
+const closet = {
+  none: ['🚫', 'None'], barong: ['🇵🇭', 'Barong'], tshirt: ['👕', 'T-shirt'], hoodie: ['🧢', 'Hoodie'], kimono: ['👘', 'Kimono'],
+  overalls: ['👖', 'Overalls'], sailor: ['⚓', 'Sailor'], dress: ['👗', 'Dress'], cape: ['🦸', 'Hero'], apron: ['🧑‍🍳', 'Chef'],
+  raincoat: ['🌧️', 'Raincoat'], sweater: ['🧶', 'Sweater'], jersey: ['🏀', 'Jersey'], tuxedo: ['🤵', 'Tuxedo'],
+  pajamas: ['🌙', 'Pajamas'], tropical: ['🌺', 'Tropical'], bee: ['🐝', 'Bee']
+};
+// shirt colour, sleeve colour, where the hem ends, and how wide the hem is
+const cuts = {
+  barong: ['#f6ecd2'], tshirt: ['#4f9be8'], hoodie: ['#8d6bb8'], kimono: ['#d9546c', 0, -.315, .112], overalls: ['#f2f2f2'],
+  sailor: ['#ffffff'], dress: ['#ff8fbe', 0, -.32, .165], cape: ['#3f5fc0'], apron: ['#e8e8ee'], raincoat: ['#ffd23c', 0, -.31, .118],
+  sweater: ['#2f9e8f'], jersey: ['#e2572b', '#ffffff'], tuxedo: ['#22222c'], pajamas: ['#34407a'], tropical: ['#18a7b5'], bee: ['#ffd23c', '#22222c']
+};
+let sleeves = [];
+function putOnClothes(id) {
+  const T = THREE, { arms } = pet.userData;
+  sleeves.forEach(o => o.parent && o.parent.remove(o)); sleeves = [];
+  if (!cuts[id]) return;
+  const [color, sleeve, hem = -.287, flare = .09] = cuts[id];
+  const paints = {};
+  const mat = c => paints[c] || (paints[c] = new T.MeshStandardMaterial({ color: c, roughness: .8, side: T.DoubleSide }));
+  const add = (geo, c, x = 0, y = 0, z = 0) => { const o = new T.Mesh(geo, mat(c)); o.position.set(x, y, z); extras.add(o); return o; };
+
+  // radius of the shirt at height y, then the flare towards the hem
+  const body = y => .095 * Math.sqrt(Math.max(0, 1 - ((y + .21) / .10925) ** 2)) + .009;
+  const radius = y => {
+    if (y >= -.23) return body(y);
+    const t = (-.23 - y) / (-.23 - hem);
+    return body(-.23) + (flare - body(-.23)) * t;
+  };
+  // a band of fabric from height a up to height b; "around" limits it to part of the circle (0 is the front)
+  const band = (c, a, b, lift = 0, from = 0, around = Math.PI * 2) => {
+    const points = Array.from({ length: 17 }, (_, i) => { const y = a + (b - a) * i / 16; return new T.Vector2(radius(y) + lift, y); });
+    const o = add(new T.LatheGeometry(points, 48, from, around), c);
+    o.scale.z = .9; return o;
+  };
+  const panel = (c, a, b, width, lift = .0035) => band(c, a, b, lift, -width / 2, width);
+  // a point on the front of the shirt
+  const on = (x, y, lift = .006) => { const r = radius(y) + lift; return [x, y, .9 * Math.sqrt(Math.max(0, r * r - x * x))]; };
+  const dot = (x, y, size, c) => { const o = add(new T.SphereGeometry(size, 14, 10), c, ...on(x, y)); o.scale.z = .35; o.rotation.y = Math.asin(x / radius(y)); };
+  const flat = (points, c, lift = .008) => {                  // a flat cut-out shape laid on the front
+    const mx = points.reduce((sum, p) => sum + p[0], 0) / points.length, my = points.reduce((sum, p) => sum + p[1], 0) / points.length;
+    const corners = [], faces = [], n = 10;
+    points.forEach(([ax, ay], k) => {                         // cut into small triangles so it bends with the body
+      const [bx, by] = points[(k + 1) % points.length], start = corners.length;
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= i; j++) {
+        const u = (i - j) / n, v = j / n;
+        corners.push(on(mx + (ax - mx) * u + (bx - mx) * v, my + (ay - my) * u + (by - my) * v, lift));
+      }
+      const at = (i, j) => start + i * (i + 1) / 2 + j;
+      for (let i = 0; i < n; i++) for (let j = 0; j <= i; j++) {
+        faces.push(at(i, j), at(i + 1, j), at(i + 1, j + 1));
+        if (j < i) faces.push(at(i, j), at(i + 1, j + 1), at(i, j + 1));
+      }
+    });
+    add(mesh(T, { points: corners, faces }), c);
+  };
+  const line = (from, to, c, size = .004) => {                // stitched along the surface
+    for (let i = 0; i <= 14; i++) add(new T.SphereGeometry(size, 8, 6), c, ...on(from[0] + (to[0] - from[0]) * i / 14, from[1] + (to[1] - from[1]) * i / 14, .005));
+  };
+  const star = (x, y, size, c) => flat(Array.from({ length: 10 }, (_, i) => {
+    const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? size * .45 : size;
+    return [x + Math.cos(a) * r, y + Math.sin(a) * r];
+  }), c);
+
+  band(color, hem, -.128);
+  for (const arm of arms) {                                   // sleeves ride on the arms, so they move with them
+    const c = sleeve || color;
+    const piece = (geo, y) => { const o = new T.Mesh(geo, mat(c)); o.position.y = y; arm.add(o); sleeves.push(o); };
+    if (id === 'dress') piece(new T.SphereGeometry(.046, 24, 18), .04);      // puff sleeves
+    else {
+      piece(new T.CylinderGeometry(.037, id === 'kimono' ? .052 : .039, .085, 24), .02);
+      piece(new T.SphereGeometry(.037, 24, 14), .062);
+    }
+  }
+
+  const buttons = (x, c) => [-.205, -.232, -.259].forEach(y => dot(x, y, .006, c));
+  if (id === 'barong') {
+    for (const x of [-.024, .024]) line([x, -.195], [x, -.275], '#b89a5e', .0028);
+    buttons(0, '#8a6a3a'); flat([[-.035, -.18], [0, -.205], [-.012, -.175]], '#ffffff'); flat([[.035, -.18], [.012, -.175], [0, -.205]], '#ffffff');
+  }
+  if (id === 'tshirt') star(0, -.232, .032, '#ffd34d');
+  if (id === 'hoodie') {
+    panel('#7a57a6', -.272, -.238, 1.1);
+    for (const x of [-.018, .018]) { line([x, -.19], [x, -.228], '#ffffff', .0028); dot(x, -.23, .005, '#ffffff'); }
+  }
+  if (id === 'kimono') {
+    line([-.055, -.175], [.022, -.237], '#ffffff', .0065); line([.055, -.175], [-.006, -.225], '#ffffff', .0065);
+    band('#ffd34d', -.266, -.236, .004); dot(-.04, -.29, .008, '#ffffff'); dot(.045, -.205, .007, '#ffffff');
+  }
+  if (id === 'overalls') {
+    band('#3f6fae', hem, -.245, .004); panel('#3f6fae', -.247, -.21, 1.5, .0045);
+    for (const s of [-1, 1]) { line([s * .046, -.212], [s * .062, -.165], '#3f6fae', .0065); dot(s * .045, -.217, .008, '#ffd34d'); }
+    panel('#2f5788', -.268, -.244, .55, .007);
+  }
+  if (id === 'sailor') {
+    flat([[-.075, -.17], [.075, -.17], [0, -.25]], '#2d4a7c');
+    flat([[0, -.238], [-.022, -.278], [0, -.267], [.022, -.278]], '#d9364f', .011);
+    band('#2d4a7c', -.277, -.268, .003);
+  }
+  if (id === 'dress') {
+    band('#c63d5a', -.238, -.218, .004);
+    [[-.04, -.265], [.035, -.285], [0, -.255], [-.075, -.3], [.085, -.295], [-.015, -.3]].forEach(([x, y]) => dot(x, y, .009, '#ffffff'));
+  }
+  if (id === 'cape') {
+    dot(0, -.222, .026, '#ffd34d'); band('#ffd34d', -.272, -.26, .003);
+    const cape = [[.2, -.37], [.175, -.33], [.145, -.27], [.12, -.21], [.1, -.14]].map(([r, y]) => new T.Vector2(r, y));
+    add(new T.LatheGeometry(cape, 40, Math.PI - 1.35, 2.7), '#d9364f').scale.z = .8;
+  }
+  if (id === 'apron') {
+    panel('#c63d5a', -.3, -.19, 1.35, .006); panel('#ffffff', -.264, -.236, .55, .009);
+    for (const s of [-1, 1]) line([s * .05, -.19], [s * .065, -.16], '#c63d5a', .005);
+  }
+  if (id === 'raincoat') { line([0, -.18], [0, -.305], '#c99a10', .003); buttons(-.022, '#2b2b33'); panel('#f0bd20', -.19, -.17, 6.2, .006); }
+  if (id === 'sweater') [['#ffffff', -.206], ['#ffd34d', -.235], ['#ffffff', -.264]].forEach(([c, y]) => band(c, y - .006, y + .006, .002));
+  if (id === 'jersey') {
+    flat([[-.006, -.205], [.01, -.205], [.01, -.262], [-.006, -.262]], '#ffffff');
+    flat([[-.006, -.205], [-.006, -.22], [-.022, -.23], [-.022, -.218]], '#ffffff');
+    flat([[-.024, -.262], [.028, -.262], [.028, -.272], [-.024, -.272]], '#ffffff');
+    band('#ffffff', hem, hem + .01, .002);
+  }
+  if (id === 'tuxedo') {
+    flat([[-.048, -.17], [.048, -.17], [0, -.275]], '#ffffff');
+    flat([[0, -.206], [-.028, -.19], [-.028, -.222]], '#c63d5a', .012); flat([[0, -.206], [.028, -.222], [.028, -.19]], '#c63d5a', .012);
+    dot(0, -.206, .007, '#9d2c45'); dot(0, -.247, .005, '#22222c');
+  }
+  if (id === 'pajamas') [[-.045, -.205], [.035, -.22], [-.012, -.25], [.052, -.265], [-.055, -.27], [.012, -.198]].forEach(([x, y]) => star(x, y, .012, '#ffe27a'));
+  if (id === 'tropical') {
+    [[-.045, -.215], [.042, -.245], [-.025, -.268], [.052, -.2]].forEach(([x, y]) => {
+      for (let i = 0; i < 5; i++) dot(x + Math.cos(i * 1.257) * .01, y + Math.sin(i * 1.257) * .01, .0085, '#ff8a65');
+      add(new T.SphereGeometry(.005, 8, 6), '#ffffff', ...on(x, y, .01));
+    });
+    flat([[-.034, -.175], [0, -.21], [-.016, -.17]], '#ffffff'); flat([[.034, -.175], [.016, -.17], [0, -.21]], '#ffffff');
+  }
+  if (id === 'bee') {
+    for (const y of [-.213, -.257]) band('#22222c', y - .01, y + .01, .002);
+    for (const s of [-1, 1]) {
+      const wing = add(new T.SphereGeometry(.06, 24, 18), '#cfeeff', s * .135, -.2, -.06);
+      wing.scale.set(1.15, .7, .12); wing.rotation.z = s * .5;
+    }
+  }
+}
+
 let extras;
 function dress() {
   const T = THREE, { front, type } = pet.userData, { glasses, necklace } = outfit();
   if (extras) pet.remove(extras);
   extras = new T.Group(); pet.add(extras);
+  const clothes = outfit().clothes || 'none';
+  putOnClothes(clothes);
   const mat = (color, metalness = 0, roughness = .4) => new T.MeshStandardMaterial({ color, metalness, roughness, side: T.DoubleSide });
   const add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); extras.add(o); return o; };
   const rod = (a, b, m, r = .0045) => {                       // thin bar from point a to point b
@@ -378,7 +535,7 @@ function dress() {
   if (necklace !== 'none') {
     const pearl = necklace === 'pearl', m = pearl ? mat('#f7f3ff', .25, .2) : mat('#f2b632', .6, .25);
     const top = type === 'rice' ? -.188 : -.17;                  // just under the chin
-    const onBody = (x, y) => .9 * Math.sqrt(Math.max(0, .095 ** 2 - x * x - ((y + .21) / 1.15) ** 2)) + .009;
+    const onBody = (x, y) => .9 * Math.sqrt(Math.max(0, .095 ** 2 - x * x - ((y + .21) / 1.15) ** 2)) + (clothes === 'none' ? .009 : .022);   // worn over clothes
     const count = pearl ? 15 : 33;
     for (let i = 0; i < count; i++) {
       const x = -.078 + .156 * i / (count - 1), y = top - .052 * (1 - (x / .078) ** 2);
@@ -391,6 +548,40 @@ function dress() {
     }
   }
 }
+function middle() {                                          // grow the outfit in the middle of the wheel
+  const box = $('clothes').getBoundingClientRect();
+  let best, least = Infinity;
+  for (const b of $('clothes').children) {
+    const r = b.getBoundingClientRect(), far = Math.abs(r.left + r.width / 2 - box.left - box.width / 2);
+    b.style.scale = 1.22 - Math.min(1, far / 92) * .34;
+    b.classList.toggle('mid', far < 46);
+    if (far < least) { least = far; best = b; }
+  }
+  return best;
+}
+function putOn(id) {
+  if ((outfit().clothes || 'none') === id) return;
+  wake(); outfit().clothes = id; dress(); show(); beep(700, 900);
+  act('love', id === 'none' ? 'All natural!' : 'How do I look?');
+}
+const centre = (b, behavior) => $('clothes').scrollTo({ left: b.offsetLeft - $('clothes').offsetLeft - ($('clothes').clientWidth - b.offsetWidth) / 2, behavior });
+let settle;
+$('clothes').replaceChildren(...Object.entries(closet).map(([id, [icon, label]]) => {
+  const b = document.createElement('button');
+  b.innerHTML = `<span>${icon}</span>${label}`; b.dataset.id = id;
+  b.onclick = () => { centre(b, 'smooth'); putOn(id); };
+  return b;
+}));
+$('clothes').onscroll = () => {
+  middle(); clearTimeout(settle);
+  settle = setTimeout(() => { if (!$('wardrobe').hidden && !$('clothes').hidden) putOn(middle().dataset.id); }, 250);
+};
+function tab(name) {
+  document.querySelectorAll('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== name);
+  document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === name));
+  if (name === 'clothes') { centre($('clothes').querySelector(`[data-id="${outfit().clothes || 'none'}"]`), 'auto'); middle(); }
+}
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => tab(b.dataset.tab));
 function chips() {
   for (const [slot, items] of Object.entries(wardrobe)) {
     $(slot).replaceChildren(...Object.entries(items).map(([id, label]) => {
@@ -407,7 +598,8 @@ function chips() {
 }
 function openWardrobe(open) {
   $('wardrobe').hidden = !open; document.querySelector('nav').hidden = open;
-  if (open) chips();
+  clearTimeout(settle);
+  if (open) { chips(); tab('clothes'); }
 }
 $('wear').onclick = () => openWardrobe(true);
 $('done').onclick = () => openWardrobe(false);
