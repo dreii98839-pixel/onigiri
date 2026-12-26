@@ -74,13 +74,13 @@
     <button id="swap">🔄 Change pet</button>
     <button id="food" hidden>Add test food + coins</button>
     <button id="wear">👓 Wardrobe</button>
-    <button id="store">✨ Effects shop</button>
+    <button id="store">🛋️ Furniture</button>
     <a id="puzzle" href="puzzle.html">🧩 Onigiri Puzzle</a>
   </nav>
-  <section id="shop" aria-label="Special effects shop" hidden>
-    <b>Special Effects</b>
+  <section id="shop" aria-label="Furniture shop" hidden>
+    <b>Furniture Shop</b>
     <small>Win coins in the Onigiri Puzzle.</small>
-    <div id="effects" style="display:grid;gap:8px"></div>
+    <div id="furniture" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"></div>
     <button id="close">Done</button>
   </section>
   <section id="wardrobe" aria-label="Wardrobe" hidden>
@@ -253,7 +253,7 @@ function makeFriend([type, color, open]) {
 
 const $ = id => document.getElementById(id);
 const names = ['Ume', 'Nori', 'Sakura', 'Koko', 'Miso', 'Mikan', 'Sora', 'Yuzu'];
-let save = { pet: 1, xp: 0, food: 3, names: {}, wear: {}, coins: 0, fx: {} };
+let save = { pet: 1, xp: 0, food: 3, names: {}, wear: {}, coins: 0, home: {} };
 try { Object.assign(save, JSON.parse(localStorage.getItem('onigiri'))); } catch {}
 const testing = new URLSearchParams(location.search).has('test');
 $('food').hidden = !testing;
@@ -279,7 +279,7 @@ function show() {
   $('title').textContent = petName() + ' ✏️';
   $('level').textContent = 'Level ' + lv;
   $('coins').textContent = '🪙 ' + save.coins;
-  $('stage').classList.toggle('glow', !!save.fx.glow);
+  furnish();
   $('fill').style.width = xp / 30 * 100 + '%';
   $('track').setAttribute('aria-valuenow', xp);
   $('xp').textContent = xp + ' / 30 EXP';
@@ -412,28 +412,122 @@ function openWardrobe(open) {
 $('wear').onclick = () => openWardrobe(true);
 $('done').onclick = () => openWardrobe(false);
 
-// Special effects bought with puzzle coins. save.fx holds what is owned: true = switched on
-const effects = {
-  sparkle: { label: '✨ Sparkles', price: 30 },
-  glow: { label: '🌟 Magic glow', price: 50 },
-  party: { label: '🎊 Celebration dance', price: 80 }
+// Furniture bought with puzzle coins. save.home holds what is owned: true = placed in the room
+const furniture = {
+  rug: { label: '🟣 Rug', price: 80 }, picture: { label: '🖼️ Picture', price: 100 },
+  shelf: { label: '📚 Bookshelf', price: 150 }, lamp: { label: '💡 Floor lamp', price: 120 },
+  plant: { label: '🪴 Plant', price: 60 }, sofa: { label: '🛋️ Sofa chair', price: 200 }
 };
-const celebrate = () => { burst(['🎉', '⭐', '🎊'], 18); act('dance', 'Party time!', 2500); beep(523, 659, 784, 1047); };
+// Building blocks for the 3D furniture
+const paint = (color, glow) => new THREE.MeshStandardMaterial({ color, roughness: .75, emissive: glow || '#000000', emissiveIntensity: glow ? .6 : 0 });
+function part(group, geo, color, x, y, z, glow) {
+  const o = new THREE.Mesh(geo, paint(color, glow)); o.position.set(x, y, z); group.add(o); return o;
+}
+function cushion(w, h, d, round) {                            // a box with soft edges
+  const x = w / 2 - round, y = h / 2 - round, r = round * .6, shape = new THREE.Shape();
+  shape.moveTo(-x, -y - r); shape.lineTo(x, -y - r); shape.quadraticCurveTo(x + r, -y - r, x + r, -y);
+  shape.lineTo(x + r, y); shape.quadraticCurveTo(x + r, y + r, x, y + r);
+  shape.lineTo(-x, y + r); shape.quadraticCurveTo(-x - r, y + r, -x - r, y);
+  shape.lineTo(-x - r, -y); shape.quadraticCurveTo(-x - r, -y - r, -x, -y - r);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: Math.max(.001, d - round * 2), bevelThickness: round, bevelSize: round - r, bevelSegments: 5, curveSegments: 10 });
+  geo.center();
+  return geo;
+}
+const tube = (top, bottom, h) => new THREE.CylinderGeometry(top, bottom, h, 32);
+const globe = r => new THREE.SphereGeometry(r, 24, 18);
+
+// Each piece is built with its bottom at height 0 (wall pieces are centred)
+const models = {
+  rug(g) {
+    part(g, tube(.36, .36, .006), '#8d6bb8', 0, .001, 0);
+    part(g, tube(.28, .28, .007), '#f3d9a4', 0, .002, 0);
+    part(g, tube(.235, .235, .008), '#8d6bb8', 0, .003, 0);
+    g.scale.z = .75;
+  },
+  sofa(g) {
+    for (const x of [-.1, .1]) for (const z of [-.06, .06]) part(g, tube(.014, .01, .045), '#6b4a35', x, .022, z);
+    part(g, cushion(.27, .07, .18, .025), '#c6506a', 0, .075, 0);            // base
+    part(g, cushion(.17, .05, .15, .022), '#e8798d', 0, .128, .02);          // seat
+    part(g, cushion(.22, .2, .07, .033), '#d9647a', 0, .2, -.065).rotation.x = -.1;
+    for (const x of [-.115, .115]) part(g, cushion(.07, .11, .19, .033), '#c6506a', x, .13, .005);
+    part(g, globe(.012), '#b8435c', 0, .225, -.022);
+  },
+  plant(g) {
+    part(g, tube(.065, .045, .1), '#d97b52', 0, .05, 0);
+    part(g, tube(.074, .074, .022), '#e8946b', 0, .105, 0);
+    [[0, 0], [-.7, 0], [.7, 0], [-.35, .5], [.35, -.5]].forEach(([lean, tip], i) => {
+      const stem = new THREE.Group(); stem.position.y = .1; stem.rotation.set(tip, 0, lean); g.add(stem);
+      part(stem, globe(.05), i % 2 ? '#6fae62' : '#56924c', 0, .085, 0).scale.set(.6, 1.8, .25);
+    });
+  },
+  lamp(g) {
+    part(g, tube(.065, .075, .018), '#8a6a4f', 0, .009, 0);
+    part(g, tube(.009, .009, .48), '#8a6a4f', 0, .25, 0);
+    part(g, new THREE.CylinderGeometry(.052, .095, .12, 32, 1, true), '#ffd98a', 0, .53, 0, '#ffb020').material.side = THREE.DoubleSide;
+    part(g, globe(.028), '#fff6cc', 0, .5, 0, '#ffe08a');
+    const light = new THREE.PointLight('#ffc966', .5, .7); light.position.set(0, .48, .06); g.add(light);
+  },
+  picture(g) {
+    part(g, cushion(.23, .18, .03, .008), '#9a6a43', 0, 0, 0);
+    part(g, new THREE.BoxGeometry(.19, .14, .01), '#bfe3f5', 0, 0, .014);
+    part(g, globe(.022), '#ffd34d', .05, .032, .02).scale.z = .3;
+    part(g, new THREE.ConeGeometry(.065, .09, 4), '#6fa35c', -.028, -.025, .022).scale.z = .15;
+    part(g, new THREE.ConeGeometry(.05, .06, 4), '#56924c', .045, -.04, .024).scale.z = .15;
+  },
+  shelf(g) {
+    part(g, cushion(.29, .025, .09, .007), '#9a6a43', 0, 0, 0);
+    [['#c63d5a', .1], ['#4f86b8', .085], ['#e8a53a', .11], ['#6fa35c', .075]].forEach(([color, h], i) =>
+      part(g, cushion(.03, h, .065, .005), color, -.105 + i * .034, .012 + h / 2, 0));
+    part(g, tube(.026, .019, .045), '#d97b52', .085, .035, 0);
+    part(g, globe(.033), '#6fa35c', .085, .08, 0);
+  }
+};
+// Where each piece goes: side is -1 (left edge of the room) to 1 (right edge)
+const spots = {
+  rug: { side: 0, y: -.402, z: -.04, turn: 0 },
+  picture: { side: -.7, y: .3, z: -.35, turn: .2 },
+  shelf: { side: .66, y: .25, z: -.35, turn: -.2 },
+  lamp: { side: .82, y: -.4, z: -.32, turn: 0 },
+  plant: { side: .66, y: -.4, z: -.1, turn: 0 },
+  sofa: { side: -.66, y: -.4, z: -.18, turn: .45 }
+};
+const room = new THREE.Group();
+scene.add(room);
+let placed;
+function furnish() {
+  const ids = Object.keys(furniture).filter(id => save.home[id]);
+  if (ids.join() === placed) return;
+  placed = ids.join();
+  while (room.children.length) room.remove(room.children[0]);
+  for (const id of ids) {
+    const g = new THREE.Group(); g.userData.id = id; models[id](g); room.add(g);
+  }
+  arrange();
+}
+// keep the furniture at the edges on every screen shape
+function arrange() {
+  for (const g of room.children) {
+    const { side, y, z, turn } = spots[g.userData.id];
+    const half = Math.tan(17.5 * Math.PI / 180) * (cam.position.z - z) * cam.aspect;
+    const size = Math.min(1, half / .5);
+    g.position.set(side * half, y, z);
+    g.rotation.y = turn;
+    g.scale.set(size, size, g.userData.id === 'rug' ? size * .75 : size);
+  }
+}
 function shelf() {
-  $('effects').replaceChildren(...Object.entries(effects).map(([id, item]) => {
-    const b = document.createElement('button'), owned = id in save.fx;
-    b.textContent = item.label + (owned ? (save.fx[id] ? ' · On' : ' · Off') : ' · 🪙 ' + item.price);
-    b.setAttribute('aria-pressed', !!save.fx[id]);
+  $('furniture').replaceChildren(...Object.entries(furniture).map(([id, item]) => {
+    const b = document.createElement('button'), owned = id in save.home;
+    b.textContent = item.label + (owned ? (save.home[id] ? ' · In room' : ' · Stored') : ' · 🪙 ' + item.price);
+    b.setAttribute('aria-pressed', !!save.home[id]);
     b.onclick = () => {
       wake();
       if (!owned) {
         if (save.coins < item.price) { beep(220, 180); return act('shake', `I need ${item.price - save.coins} more coins.`, 1800); }
-        save.coins -= item.price; save.fx[id] = true;
-      } else save.fx[id] = !save.fx[id];
+        save.coins -= item.price; save.home[id] = true; beep(700, 900, 1100); burst(['✨'], 10);
+        act('love', 'I love my new room!');
+      } else save.home[id] = !save.home[id];
       show(); shelf();
-      if (!save.fx[id]) return act('love', 'Effect off.');
-      if (id === 'party') return celebrate();
-      beep(700, 900, 1100); if (id === 'sparkle') burst(['✨'], 10); act('love', 'So shiny!');
     };
     return b;
   }));
@@ -444,7 +538,6 @@ function openShop(open) {
 }
 $('store').onclick = () => openShop(true);
 $('close').onclick = () => openShop(false);
-setInterval(() => { if (save.fx.sparkle && !document.hidden) sparkle(); }, 160);
 // reload the save if the phone brings back an old copy of this page (e.g. with the Back button)
 addEventListener('pageshow', e => {
   if (e.persisted) try { Object.assign(save, JSON.parse(localStorage.getItem('onigiri'))); show(); } catch {}
@@ -533,7 +626,6 @@ $('feed').onclick = () => {
   act('eat', 'Yum! +10 EXP', 1800);
   beep(400, 300, 400, 300);
   burst(['✨', '💗'], 6);
-  if (save.fx.party && level() === before) setTimeout(celebrate, 1800);
   if (level() > before) setTimeout(() => {
     beep(523, 659, 784, 1047);
     burst(['🎉', '⭐', '🎊'], 18);
@@ -590,6 +682,7 @@ view.setAnimationLoop(now => {
     width = w; height = h; view.setSize(w, h); cam.aspect = w / h;
     cam.position.set(0, 0, Math.max(1.45, 1.05 * h / w));     // keep the whole pet in view
     cam.updateProjectionMatrix();
+    arrange();
   }
   if (now > until) action = 'idle';
   if (!asleep && action === 'idle' && !talking && !held && now - touched > 30000) { asleep = true; $('say').textContent = 'Zzz...'; }
