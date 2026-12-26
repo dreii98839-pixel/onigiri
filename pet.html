@@ -38,7 +38,7 @@
   nav[hidden], #wardrobe[hidden] { display: none }
   #wear { grid-column: 1 / -1 }
   #wardrobe { background: var(--card); border-radius: 22px; padding: 12px; display: grid; gap: 8px; text-align: left }
-  #wardrobe .chips { display: flex; gap: 6px }
+  #wardrobe .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px }
   #wardrobe button { flex: 1; padding: 10px 4px; font-size: 14px; background: var(--bg); touch-action: manipulation }
   #wardrobe button[aria-pressed=true] { background: var(--plum); color: #fff }
   #turn { display: none; position: fixed; inset: 0; background: var(--bg); place-items: center; padding: 24px }
@@ -265,10 +265,26 @@ function show() {
 }
 // Wardrobe: each pet remembers its own outfit
 const wardrobe = {
-  glasses: { none: 'None', round: 'Round', shades: 'Shades' },
+  glasses: { none: 'None', round: 'Round', shades: 'Shades', heart: 'Heart Pop', bolt: 'Lightning', sharp: 'Sharp Edge' },
   necklace: { none: 'None', pearl: 'Pearls', gold: 'Gold charm' }
 };
 const outfit = () => save.wear[save.pet] || (save.wear[save.pet] = { glasses: 'none', necklace: 'none' });
+// Shaped shades: one lens drawn flat (left eye); the other side is its mirror image
+const heart = () => {
+  const curves = [[[130,172],[108,160],[100,148],[106,140]], [[106,140],[114,130],[126,134],[130,143]],
+    [[130,143],[134,134],[146,130],[154,140]], [[154,140],[160,148],[152,160],[130,172]]];
+  return curves.flatMap(c => Array.from({ length: 12 }, (_, i) => {
+    const t = i / 12, w = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3];
+    return [0, 1].map(a => c.reduce((sum, q, k) => sum + q[a] * w[k], 0));
+  }));
+};
+const shaped = {
+  heart: { lens: heart(), mid: [130,151], outer: [106,140], inner: [154,142], top: '#0b0b0f', bottom: '#c63d5a', rim: '#c63d5a' },
+  bolt: { lens: [[96,130],[154,144],[150,162],[128,164],[134,154],[112,160]], mid: [128,149], outer: [96,130], inner: [154,146],
+    top: '#ffe45c', bottom: '#ff8a1f', rim: '#0b0b0f' },
+  sharp: { lens: [[100,136],[155,142],[148,160],[130,166],[108,156]], mid: [128,150], outer: [100,137], inner: [154,143],
+    top: '#0b0b0f', bottom: '#c63d5a', rim: '#0b0b0f' }
+};
 let extras;
 function dress() {
   const T = THREE, { front, type } = pet.userData, { glasses, necklace } = outfit();
@@ -283,7 +299,40 @@ function dress() {
     o.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), way.normalize());
   };
 
-  if (glasses !== 'none') {
+  if (shaped[glasses]) {
+    const style = shaped[glasses], frame = mat(style.rim, .3, .3), shine = mat('#ffffff', 0, .2);
+    const x = .072, y = -.018, z = front(x, y) + .036, size = .0019;
+    const angle = type === 'rice' ? 0 : Math.atan2(x, front(x, y));
+    const local = ([px, py]) => [(px - style.mid[0]) * size, (style.mid[1] - py) * size];
+    const inners = [];
+    for (const side of [-1, 1]) {
+      // a point on this lens, in the pet's space
+      const place = (p, lift = 0) => {
+        const [u, v] = local(p), lx = -side * u;
+        return [side * x + lx * Math.cos(angle), y + v, z + lift - lx * side * Math.sin(side * angle)];
+      };
+      const points = style.lens.map(local).map(([u, v]) => new T.Vector2(-side * u, v));
+      if (side > 0) points.reverse();                          // keep the lens facing forward
+      const geo = new T.ShapeGeometry(new T.Shape(points)), at = geo.attributes.position, colors = [];
+      for (let i = 0; i < at.count; i++) {
+        const mix = Math.max(0, Math.min(1, .5 - at.getY(i) / .07));
+        const c = new T.Color(style.top).lerp(new T.Color(style.bottom), mix);
+        colors.push(c.r, c.g, c.b);
+      }
+      geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+      const glass = mat('#ffffff', .3, .15); glass.vertexColors = true;
+      add(geo, glass, side * x, y, z).rotation.y = side * angle;
+      style.lens.forEach((p, i) => {                           // frame around the lens
+        rod(place(p), place(style.lens[(i + 1) % style.lens.length]), frame, .0055);
+        add(new T.SphereGeometry(.0055, 10, 8), frame, ...place(p));
+      });
+      const [mx, my] = style.mid;
+      rod(place([mx - 14, my - 4], .004), place([mx - 4, my - 9], .004), shine, .0025);
+      rod(place(style.outer), [side * .19, y + .012, type === 'rice' ? .135 : front(.19, y) + .008], frame);
+      inners.push(place(style.inner));
+    }
+    rod(inners[0], inners[1], frame);
+  } else if (glasses !== 'none') {
     const frame = mat(glasses === 'round' ? '#8a4b2a' : '#111111', .2);
     const size = .037, x = .075, y = -.018, z = front(x, y) + .034;
     const angle = type === 'rice' ? 0 : Math.atan2(x, front(x, y));      // follow the round head
