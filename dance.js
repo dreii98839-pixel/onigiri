@@ -53,3 +53,31 @@
     render(world, camera);
   };
 })();
+
+// Rename box built into the page (some phone browsers block pop-up prompts)
+(() => {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;z-index:30;display:none;align-items:flex-start;justify-content:center;background:#0009;padding:18vh 20px';
+  box.innerHTML = `<form style="background:var(--card);border-radius:22px;padding:18px;width:100%;max-width:340px;display:grid;gap:10px">
+    <label for="newname"><b>Name your pet</b></label>
+    <input id="newname" maxlength="12" autocomplete="off" enterkeyhint="done"
+      style="font:18px system-ui;padding:12px;border-radius:12px;border:2px solid var(--plum);background:var(--bg);color:var(--ink);-webkit-user-select:text;user-select:text">
+    <button type="submit" style="background:var(--plum);color:#fff;touch-action:manipulation">Save</button>
+    <button type="button" id="nocancel" style="background:var(--bg);touch-action:manipulation">Cancel</button>
+  </form>`;
+  document.body.appendChild(box);
+  const close = () => { $('newname').blur(); box.style.display = 'none'; };
+  $('title').onclick = () => {
+    box.style.display = 'flex';
+    $('newname').value = petName();
+    $('newname').focus();
+    $('newname').select();
+  };
+  $('nocancel').onclick = close;
+  box.querySelector('form').onsubmit = e => {
+    e.preventDefault();
+    const name = $('newname').value.trim().slice(0, 12);
+    close();
+    if (name) { save.names[save.pet] = name; show(); act('jump', 'I love my name!'); }
+  };
+})();
