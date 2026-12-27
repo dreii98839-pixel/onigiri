@@ -858,14 +858,13 @@ $('feed').onclick = () => {
     const wrap = new THREE.Mesh(new THREE.BoxGeometry(.038, .035, .065), new THREE.MeshStandardMaterial({ color: '#111' }));
     wrap.position.y = -.027; snack.add(rice, wrap); scene.add(snack);
   }
-  act('eat', 'Yum! +10 EXP', 1800);
-  beep(400, 300, 400, 300);
-  burst(['✨', '💗'], 6);
+  act('eat', 'Yay, onigiri!', 3200);                       // eating.js animates the meal
+  beep(660, 880);
   if (level() > before) setTimeout(() => {
     beep(523, 659, 784, 1047);
     burst(['🎉', '⭐', '🎊'], 18);
     act(level() >= 5 ? 'dance' : 'jump', 'Level up! You reached level ' + level(), 3000);
-  }, 1800);
+  }, 3300);
 };
 $('food').onclick = () => { save.food++; save.coins += 50; show(); };
 $('title').onclick = () => {
@@ -917,6 +916,7 @@ view.setAnimationLoop(now => {
 });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 </script>
+<script src="eating.js"></script>
 <script src="furniture.js"></script>
 <script src="dance.js"></script>
 <script src="bars.js"></script>
