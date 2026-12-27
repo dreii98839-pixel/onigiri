@@ -204,7 +204,7 @@
   const render = view.render.bind(view);
   view.render = (world, camera) => {
     const w = $('stage').clientWidth, h = $('stage').clientHeight;
-    const zoom = size(w - 16, h - 190) / size(w, h);
+    const zoom = size(w - 16, h - 105) / size(w, h);
     if (Math.abs(camera.zoom - zoom) > .001) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
     render(world, camera);
   };
@@ -232,7 +232,7 @@
   const render = view.render.bind(view);
   view.render = (world, camera) => {
     const u = pet.userData, f = u.face || (u.face = makeFace());
-    const mood = window.faceTest ? window.faceTest : action === 'shake' ? 'angry' : action === 'jump' ? 'surprised'
+    const mood = action === 'shake' ? 'angry' : action === 'jump' ? 'surprised'
       : ['love', 'giggle', 'dance', 'eat'].includes(action) ? 'happy'
       : asleep ? 'normal' : save.hunger < 50 ? 'hungry' : save.clean < 50 ? 'dirty' : 'normal';
     u.eyes.forEach(o => o.visible = mood !== 'happy');
@@ -246,101 +246,18 @@
   };
 })();
 
-// Empty living room behind the pet: painted wall, skirting board and wooden floor
-(() => {
-  const style = document.createElement('style');
-  style.textContent = `
-    #stage:not(.bath) { background:
-      linear-gradient(transparent 70%, #fffaf0 70% 73%, transparent 73%),
-      linear-gradient(transparent 73%, #0000 73%),
-      repeating-linear-gradient(90deg, transparent 0 58px, #0002 58px 60px) 0 100% / 100% 27% no-repeat,
-      linear-gradient(#f3dfc1 70%, #b9814f 70%) }`;
-  document.head.appendChild(style);
-})();
-
-// Living room window, curtain rod and curtains (behind the pet, hidden in the bathroom)
-(() => {
-  const style = document.createElement('style');
-  style.textContent = `
-    .home { position: absolute; pointer-events: none }
-    #stage.bath .home { display: none }
-    .window { left: 22%; top: 9%; width: 56%; height: 40%; border: 8px solid #fffaf0; box-shadow: 0 4px 0 #0002;
-      background: linear-gradient(90deg, transparent calc(50% - 3px), #fffaf0 0 calc(50% + 3px), transparent 0),
-        linear-gradient(transparent calc(50% - 3px), #fffaf0 0 calc(50% + 3px), transparent 0),
-        linear-gradient(#8fd0f5, #d9f3ff) }
-    .rod { left: 9%; top: 6%; width: 82%; height: 7px; border-radius: 9px; background: #7a5233 }
-    .curtain { top: 6%; width: 17%; height: 50%; background: repeating-linear-gradient(90deg, #c63d5a 0 9px, #a92f4a 9px 18px) }
-    .curtain.left { left: 11%; border-radius: 0 0 70% 10px }
-    .curtain.right { right: 11%; border-radius: 0 0 10px 70% }`;
-  document.head.appendChild(style);
-  for (const name of ['window', 'curtain left', 'curtain right', 'rod']) {
-    const d = document.createElement('span');
-    d.className = 'home ' + name;
-    $('stage').insertBefore(d, view.domElement);
-  }
-})();
-
-// Quality pass: sharper pet, softer light, richer living room
+// Sharper pet and a soft warm light
 (() => {
   view.setPixelRatio(Math.min(devicePixelRatio, 3));
   const rim = new THREE.DirectionalLight('#ffd9a8', .25);
   rim.position.set(2, 1, -1); scene.add(rim);
-  const style = document.createElement('style');
-  style.textContent = `
-    #stage { box-shadow: 0 8px 20px #0005 }
-    #stage:not(.bath) { background:
-      radial-gradient(ellipse 45% 5% at 50% 86%, #0003, transparent),
-      linear-gradient(transparent 70%, #fffdf7 70% 72.3%, #d9c7a8 72.3% 73%, transparent 73%),
-      linear-gradient(transparent 73%, #0004, transparent 82%),
-      repeating-linear-gradient(90deg, #fff1 0 2px, transparent 2px 57px, #0003 57px 59px) 0 100% / 100% 27% no-repeat,
-      radial-gradient(circle at 50% 30%, #fff6 0, transparent 60%),
-      linear-gradient(#f0d9b5, #f8e9cf 70%, #c48d59 70%, #a9713f) }
-    .window { border-radius: 10px 10px 3px 3px; box-shadow: 0 8px 14px #0003, inset 0 0 12px #0003;
-      background: linear-gradient(90deg, transparent calc(50% - 3px), #fffaf0 0 calc(50% + 3px), transparent 0),
-        linear-gradient(transparent calc(50% - 3px), #fffaf0 0 calc(50% + 3px), transparent 0),
-        radial-gradient(ellipse 16% 7% at 27% 25%, #fff 60%, transparent),
-        radial-gradient(ellipse 12% 6% at 72% 18%, #fff 60%, transparent),
-        radial-gradient(ellipse 60% 30% at 20% 105%, #6fae62 98%, transparent),
-        radial-gradient(ellipse 70% 38% at 85% 108%, #56924c 98%, transparent),
-        linear-gradient(#6fbdf0, #e3f6ff) }
-    .rod { height: 8px; background: linear-gradient(#b98555, #5e3b20); box-shadow: 0 3px 5px #0003 }
-    .curtain { background: repeating-linear-gradient(90deg, #8f2440 0, #d9546c 9px, #8f2440 18px); filter: drop-shadow(0 6px 5px #0003) }
-    .curtain::after { content: ''; position: absolute; left: 0; right: 0; top: 68%; height: 9px; background: #ffd34d; border-radius: 9px }`;
-  document.head.appendChild(style);
 })();
 
-// Window moved left so only part of it shows
+// Let the buttons sit slightly over the bottom of the pet box
 (() => {
   const style = document.createElement('style');
-  style.textContent = `
-    .window { left: -24% }
-    .rod { left: -37% }
-    .curtain.left { left: -35% }
-    .curtain.right { right: auto; left: 26% }`;
+  style.textContent = '#wheel:not([hidden]) { position: relative; z-index: 3; margin-top: -55px }';
   document.head.appendChild(style);
-})();
-
-// Much bigger box, plus a button to try every face
-(() => {
-  const style = document.createElement('style');
-  style.textContent = `
-    #say { position: relative; z-index: 3; margin-bottom: -48px; top: 8px }
-    #wheel:not([hidden]) { position: relative; z-index: 3; margin-top: -115px }`;
-  document.head.appendChild(style);
-
-  const faces = ['happy', 'surprised', 'angry', 'hungry', 'dirty'];
-  let n = -1, timer;
-  const button = document.createElement('button');
-  button.textContent = '😊 Faces';
-  button.onclick = () => {
-    n = (n + 1) % faces.length;
-    window.faceTest = faces[n];
-    $('say').textContent = 'I look ' + faces[n] + '!';
-    touched = performance.now(); asleep = false;
-    clearTimeout(timer);
-    timer = setTimeout(() => { window.faceTest = ''; }, 4000);
-  };
-  $('feed').after(button);
 })();
 
 // Free onigiri at Level 10, given once
