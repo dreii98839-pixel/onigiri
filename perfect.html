@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Perfect Shape</title>
+<style>
+  * { box-sizing: border-box; margin: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
+  body { background: #16231b; color: #eef3e6; font: 16px/1.4 ui-rounded, system-ui, sans-serif; touch-action: manipulation }
+  main { max-width: 430px; min-height: 100vh; min-height: 100dvh; margin: auto; display: flex; flex-direction: column; gap: 14px; text-align: center;
+    padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)) }
+  header { display: flex; justify-content: space-between; background: #27392d; border-radius: 18px; padding: 12px 16px; font-weight: 700 }
+  #stage { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; background: #f6e7c8; color: #3a2a20; border-radius: 22px }
+  svg { width: 75%; max-width: 280px; transition: transform .1s }
+  svg.pat { transform: scale(1.12, .86) }
+  #rice { transition: fill .3s }
+  #msg { font-size: 30px; font-weight: 800; min-height: 42px }
+  #meter { position: relative; height: 36px; background: #46564b; border-radius: 99px; overflow: hidden }
+  #zone { position: absolute; top: 0; bottom: 0; background: #5ec66a }
+  #cursor { position: absolute; top: 0; bottom: 0; width: 6px; margin-left: -3px; background: #fff; box-shadow: 0 0 6px #000 }
+  button, a { border: 0; border-radius: 99px; padding: 16px; background: #27392d; color: #eef3e6; font: 700 18px ui-rounded, system-ui, sans-serif; text-decoration: none }
+  #pat { background: #c63d5a; color: #fff; touch-action: none }
+</style>
+<main>
+  <header><span id="count">Pat 0/5</span><span id="mult">×1</span><span id="fluff"></span></header>
+  <div id="stage">
+    <svg viewBox="0 0 200 180" aria-label="Your rice"><path id="rice" stroke="#3a2a20" stroke-width="5" stroke-linejoin="round"/><g id="nori"></g></svg>
+    <p id="msg">Shape the rice!</p>
+    <p id="note">Tap when the line is in the green.</p>
+  </div>
+  <div id="meter"><div id="zone"></div><div id="cursor"></div></div>
+  <button id="pat">Start</button>
+  <a href="games.html">Other games</a>
+  <a href="pet.html#play">⬅ Back to pet</a>
+</main>
+<script>
+const KEY = new URLSearchParams(location.search).has('test') ? 'onigiri-test' : 'onigiri';
+if (location.search) document.querySelectorAll('a').forEach(a => a.href = a.getAttribute('href').replace(/(#|$)/, location.search + '$1'));
+const $ = id => document.getElementById(id);
+const DAILY_WINS = 6, PATS = 5;                  // coin wins are shared with the other games
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+const today = () => new Date().toDateString();
+// lumpy pile -> crisp triangle (same number of points, so it can blend)
+const PILE = [100,85, 130,70, 165,105, 190,150, 150,168, 100,160, 45,170, 12,148, 40,115, 55,80];
+const TRI  = [100,12, 122,18, 150,60, 188,140, 174,166, 100,168, 26,166, 12,140, 50,60, 78,18];
+let playing = false, pats, hits, pos, dir, last;
+const width = () => .26 - hits * .04;            // the green zone shrinks with each hit
+
+function shape() {
+  const t = hits / PATS, p = PILE.map((v, i) => v + (TRI[i] - v) * t);
+  let d = `M${(p[0] + p[18]) / 2} ${(p[1] + p[19]) / 2}`;
+  for (let i = 0; i < 20; i += 2) d += `Q${p[i]} ${p[i + 1]} ${(p[i] + p[(i + 2) % 20]) / 2} ${(p[i + 1] + p[(i + 3) % 20]) / 2}`;
+  $('rice').setAttribute('d', d + 'Z');
+  const gold = hits === PATS;
+  $('rice').setAttribute('fill', gold ? '#ffd34d' : '#fffaf0');
+  $('nori').innerHTML = gold ? '<rect x="70" y="122" width="60" height="44" fill="#2f4a38"/><path d="M68 92q8-10 16 0M116 92q8-10 16 0M88 104q12 12 24 0" fill="none" stroke="#3a2a20" stroke-width="5" stroke-linecap="round"/>' : '';
+}
+function hud() {
+  $('count').textContent = `Pat ${pats}/${PATS}`;
+  $('mult').textContent = `×${1 + hits}`;
+  $('fluff').textContent = `☁️ ${load().fluff || 0}`;
+  $('zone').style.cssText = `left:${50 - width() * 50}%;width:${width() * 100}%`;
+}
+function frame(now) {
+  if (!playing) return;
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  pos += dir * dt * (.65 + hits * .2);           // faster with each hit
+  if (pos > 1) { pos = 2 - pos; dir = -1; }
+  if (pos < 0) { pos = -pos; dir = 1; }
+  $('cursor').style.left = pos * 100 + '%';
+  requestAnimationFrame(frame);
+}
+function start() {
+  pats = 0; hits = 0; pos = 0; dir = 1; playing = true; last = performance.now();
+  $('pat').textContent = 'Pat!'; $('msg').textContent = 'Ready…'; $('note').textContent = 'Tap when the line is in the green.';
+  shape(); hud(); requestAnimationFrame(frame);
+}
+function finish() {
+  playing = false;
+  const data = load(), wins = data.winDay === today() ? data.wins : 0, gold = hits === PATS;
+  const earned = hits && wins < DAILY_WINS ? (gold ? hits * 3 : hits) : 0;
+  Object.assign(data, { fluff: Math.min(100, (data.fluff || 0) + hits * 2) });
+  if (earned) Object.assign(data, { coins: (data.coins || 0) + earned, wins: wins + 1, winDay: today() });
+  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
+  $('msg').textContent = gold ? '✨ Golden Onigiri! ✨' : `${hits} of ${PATS} pats`;
+  $('note').textContent = `+${earned} 🪙 · +${hits * 2} fluffiness` + (wins >= DAILY_WINS ? ' · No coin wins left today' : '');
+  $('pat').textContent = 'Play again'; hud();
+}
+function pat() {
+  if (!playing) return start();
+  const hit = Math.abs(pos - .5) <= width() / 2;
+  pats++; if (hit) hits++;
+  navigator.vibrate?.(hit ? 30 : 80);
+  $('msg').textContent = !hit ? 'Oops!' : hits === PATS ? 'PERFECT!' : hits > 2 ? 'Great!' : 'Good!';
+  document.querySelector('svg').classList.add('pat');
+  setTimeout(() => document.querySelector('svg').classList.remove('pat'), 100);
+  shape(); hud();
+  if (pats === PATS) finish();
+}
+$('pat').onpointerdown = e => { e.preventDefault(); pat(); };
+$('pat').onclick = e => { if (e.detail === 0) pat(); };      // keyboard
+hits = pats = 0; shape(); hud();
+</script>
