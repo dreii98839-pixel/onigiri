@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redeem your onigiri</title>
+<style>
+  :root { color-scheme: light dark }
+  body { font: 18px ui-rounded, system-ui, sans-serif; max-width: 430px; margin: auto; padding: 32px 20px; text-align: center }
+  button, a { display: block; width: 100%; box-sizing: border-box; margin-top: 16px; padding: 16px; border: 0; border-radius: 99px; background: #c63d5a; color: #fff; font: 700 18px system-ui; text-decoration: none }
+</style>
+<h1>🍙 Onigiri code</h1>
+<p id="msg" role="status">Tap to get one food for your pet.</p>
+<button id="go">Redeem</button>
+<a href="pet.html#play">Go to my pet</a>
+<script>
+const API = 'https://onigiri-worker.dreii98839.workers.dev';
+const $ = id => document.getElementById(id);
+const code = location.hash.slice(1);
+if (!code) { $('msg').textContent = 'Scan the QR code on your onigiri container.'; $('go').hidden = true; }
+addEventListener('hashchange', () => location.reload());
+
+$('go').onclick = async () => {
+  $('go').disabled = true; $('msg').textContent = 'Checking...';
+  try {
+    localStorage.setItem('onigiri-test', '1');               // make sure food can be saved first
+    let player = localStorage.getItem('onigiri-player');
+    if (!player) {
+      player = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('onigiri-player', player);
+    }
+    const res = await fetch(API + '/redeem', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, player }) });
+    const data = await res.json();
+    if (data.error) { $('msg').textContent = data.error; return; }
+    const save = JSON.parse(localStorage.getItem('onigiri')) || {};
+    const added = Math.max(0, data.total - (save.claimed || 0));   // never credit the same code twice
+    save.food = (save.food ?? 3) + added; save.claimed = data.total;
+    localStorage.setItem('onigiri', JSON.stringify(save));
+    $('go').hidden = true;
+    $('msg').textContent = added ? 'Success! +1 food for your pet.' : 'You already got this food.';
+  } catch {
+    $('msg').textContent = 'No connection. Please try again.'; $('go').disabled = false;
+  }
+};
+</script>
