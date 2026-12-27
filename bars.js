@@ -100,8 +100,8 @@
     d.className = 'decor ' + name;
     $('stage').prepend(d);
   }
-  const bathroom = new THREE.Group(), tub = new THREE.Group(), foam = new THREE.Group(), water = new THREE.Group();
-  tub.scale.x = 1.08; bathroom.add(tub, foam, water); bathroom.visible = water.visible = false; scene.add(bathroom);
+  const bathroom = new THREE.Group(), tub = new THREE.Group(), water = new THREE.Group();
+  tub.scale.x = 1.08; bathroom.add(tub, water); bathroom.visible = water.visible = false; scene.add(bathroom);
 
   // tub
   const shape = [[0, -.385], [.2, -.385], [.25, -.36], [.28, -.2]].map(([r, y]) => new THREE.Vector2(r, y));
@@ -112,9 +112,6 @@
   // bubbles on the rim
   [-.21, -.16, -.1, .09, .15, .2].forEach((x, i) =>
     add(tub, ball(.022 + (i % 3) * .008), '#ffffff', x, -.19, .62 * Math.sqrt(.28 * .28 - x * x)));
-  // foam on the head, grows while showering
-  [[-.07, .17, .045], [-.012, .2, .05], [.05, .18, .042], [-.11, .08, .03], [.11, .085, .026]].forEach(([x, y, r]) =>
-    add(foam, ball(r), '#ffffff', x, y, .13));
   // shower pipe and head
   add(bathroom, new THREE.CylinderGeometry(.01, .01, .6, 12), '#8fa3ad', .335, .04, -.05);
   add(bathroom, new THREE.CylinderGeometry(.01, .01, .155, 12), '#8fa3ad', .258, .34, -.05).rotation.z = Math.PI / 2;
@@ -151,9 +148,7 @@
         show();
       }
     }
-    foam.visible = foam.scale.x > .1;
-    const size = showering ? Math.min(1, foam.scale.x + dt) : Math.max(.01, foam.scale.x - dt * .4);
-    foam.scale.set(size, size, 1);
+    if (showering) rinse(now);
     requestAnimationFrame(frame);
   }
 
@@ -163,7 +158,83 @@
     $('stage').classList.toggle('bath', on);
     nav.hidden = on; bar.hidden = !on;
     $('say').textContent = on ? 'Bath time!' : 'Tap your pet!';
-    if (on) { foam.scale.set(.01, .01, 1); last = performance.now(); requestAnimationFrame(frame); }
+    if (on) { $('say').textContent = 'Scrub me with the soap!'; last = performance.now(); requestAnimationFrame(frame); }
+  }
+
+  // Soap: pick it up and rub it on the pet to make suds, then shower them off
+  style.textContent += `
+    #soap { position: absolute; right: 5%; bottom: 9%; width: 70px; height: 46px; padding: 0; z-index: 4; border: 3px solid #fff;
+      border-radius: 16px; background: linear-gradient(160deg, #ffd3e0, #f58aac); color: #fff; font: 800 13px ui-rounded, system-ui;
+      box-shadow: 0 4px 8px #0004; touch-action: none; cursor: grab }
+    #soap.held { scale: 1.15; rotate: -12deg; cursor: grabbing }
+    .sud { position: absolute; width: var(--size); height: var(--size); margin: calc(var(--size) / -2); border-radius: 50%;
+      pointer-events: none; z-index: 3; border: 1px solid #cfeaf5; animation: sud .25s ease-out;
+      background: radial-gradient(circle at 32% 28%, #fff 0 22%, #eefaffee 45%, #c9e9f7cc) }
+    .sud.gone { transition: translate .5s ease-in, opacity .5s; translate: 0 70px; opacity: 0 }
+    @keyframes sud { from { scale: .2 } }
+    #stage:not(.bath) #soap, #stage:not(.bath) .sud { display: none }`;
+
+  const soap = document.createElement('button');
+  soap.id = 'soap'; soap.textContent = 'SOAP'; soap.setAttribute('aria-label', 'Soap: drag it over your pet');
+  $('stage').appendChild(soap);
+
+  const suds = () => [...document.querySelectorAll('.sud:not(.gone)')];
+  // where the pet shows above the tub, in pixels inside the pet box
+  function petArea() {
+    const h = $('stage').clientHeight, w = $('stage').clientWidth;
+    const at = y => (1 - new THREE.Vector3(0, y, .14).project(cam).y) / 2 * h;
+    const top = at(.31), bottom = at(-.2);
+    return { x: w / 2, y: (top + bottom) / 2, rx: (bottom - top) * .42, ry: (bottom - top) / 2 };
+  }
+
+  let held = null, travel = 0;
+  function lather(x, y) {
+    const area = petArea();
+    if (((x - area.x) / area.rx) ** 2 + ((y - area.y) / area.ry) ** 2 > 1) return false;
+    const all = suds();
+    if (all.length >= 70) all[0].remove();
+    const sud = document.createElement('span');
+    sud.className = 'sud';
+    sud.style.left = x + Math.random() * 28 - 14 + 'px';
+    sud.style.top = y + Math.random() * 28 - 14 + 'px';
+    sud.style.setProperty('--size', 16 + Math.random() * 24 + 'px');
+    $('stage').appendChild(sud);
+    if (Math.random() < .2) beep(700 + Math.random() * 500);
+    return true;
+  }
+  soap.onpointerdown = e => {
+    e.preventDefault(); wake();
+    soap.setPointerCapture(e.pointerId);
+    const box = soap.getBoundingClientRect();
+    held = { x: e.clientX, y: e.clientY, dx: e.clientX - box.left - box.width / 2, dy: e.clientY - box.top - box.height / 2 };
+    soap.classList.add('held');
+    $('say').textContent = 'Scrub scrub!';
+  };
+  soap.onpointermove = e => {
+    if (!held) return;
+    touched = performance.now(); asleep = false;
+    soap.style.translate = `${e.clientX - held.x}px ${e.clientY - held.y}px`;
+    travel += Math.hypot(e.movementX, e.movementY) || 6;
+    if (travel < 12) return;
+    travel = 0;
+    const stage = $('stage').getBoundingClientRect();
+    if (lather(e.clientX - held.dx - stage.left, e.clientY - held.dy - stage.top)) $('say').textContent = 'So many bubbles!';
+  };
+  soap.onpointerup = soap.onpointercancel = soap.onlostpointercapture = () => {
+    held = null; soap.style.translate = ''; soap.classList.remove('held');
+  };
+
+  let rinsedAt = 0;
+  function rinse(now) {
+    if (now - rinsedAt < 70) return;
+    rinsedAt = now;
+    const all = suds();
+    if (!all.length) return;
+    // the water washes from the top down
+    const sud = all.reduce((a, b) => parseFloat(a.style.top) < parseFloat(b.style.top) ? a : b);
+    sud.classList.add('gone');
+    setTimeout(() => sud.remove(), 500);
+    if (all.length === 1) { $('say').textContent = 'Squeaky clean!'; beep(523, 659, 784); burst(['✨'], 10); }
   }
 
   const bath = document.createElement('button');
