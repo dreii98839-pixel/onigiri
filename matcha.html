@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Matcha Kitchen</title>
+<style>
+  * { box-sizing: border-box; margin: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
+  body { background: #16231b; color: #eef3e6; font: 16px/1.4 ui-rounded, system-ui, sans-serif }
+  main { max-width: 430px; margin: auto; display: flex; flex-direction: column; gap: 10px; text-align: center;
+    padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)) }
+  h1 { font-size: 22px; min-height: 62px; background: #fffaf0; color: #3a2a20; border: 4px solid #c63d5a; border-radius: 20px; padding: 10px; display: grid; place-items: center }
+  canvas { width: 100%; border-radius: 22px; touch-action: none }
+  #bar { height: 16px; background: #46564b; border-radius: 99px; overflow: hidden } #bar i { display: block; height: 100%; width: 0; background: #5ec66a }
+  button, a { border: 0; border-radius: 99px; padding: 13px; background: #27392d; color: #eef3e6; font: 700 17px ui-rounded, system-ui, sans-serif; text-decoration: none }
+  #play { background: #c63d5a } #play[hidden] { display: none }
+</style>
+<main>
+  <h1 id="say">Let’s make matcha!</h1>
+  <div id="bar"><i></i></div>
+  <canvas width="720" height="880" aria-label="Matcha table"></canvas>
+  <button id="play">Start</button>
+  <a href="games.html">Other games</a>
+  <a href="pet.html#play">⬅ Back to pet</a>
+</main>
+<script>
+const KEY = new URLSearchParams(location.search).has('test') ? 'onigiri-test' : 'onigiri';
+if (location.search) document.querySelectorAll('a').forEach(a => a.href = a.getAttribute('href').replace(/(#|$)/, location.search + '$1'));
+const $ = id => document.getElementById(id);
+const canvas = document.querySelector('canvas'), c = canvas.getContext('2d');
+c.scale(2, 2);                                   // draw in 360 x 440 units
+const SAY = { idle: 'Let’s make matcha!', sieve: '1. Drag the sieve onto the bowl', scoop: '2. Drag the matcha to the sieve, 3 times',
+  sift: '3. Sift fast! Don’t slow down', pour: '4. One pour only! Stop inside the green', whisk: '5. Whisk FAST or the froth fades!' };
+// everything starts on the table
+const HOME = { matcha: [55, 175], kettle: [305, 175], sieve: [62, 385], whisk: [300, 385] };
+const NEEDS = { sieve: 'sieve', scoop: 'matcha', sift: 'sieve', pour: 'kettle', whisk: 'whisk' };
+const BOWL = [180, 285];
+let step = 'idle', scoops = 0, sift = 0, water = 0, froth = 0, down = null, left = 20, cheer = false, low = .7;       // water band: low to low + .06
+const near = p => Math.hypot(p.x - BOWL[0], p.y - BOWL[1]) < 100;
+
+function shape(fill, draw) { c.beginPath(); draw(); c.fillStyle = fill; c.fill(); c.lineWidth = 3; c.strokeStyle = '#3a2a20'; c.stroke(); }
+const oval = (x, y, rx, ry, fill) => shape(fill, () => c.ellipse(x, y, rx, ry, 0, 0, 7));
+function words(text, x, y, size = 14) { c.fillStyle = '#3a2a20'; c.font = `800 ${size}px ui-rounded, system-ui`; c.textAlign = 'center'; c.fillText(text, x, y); }
+
+const ART = {
+  matcha() { shape('#6fae3f', () => c.roundRect(-30, -26, 60, 60, 10)); shape('#c9a227', () => c.roundRect(-33, -36, 66, 14, 5)); words('抹茶', 0, 14, 18); },
+  kettle() { shape('#8fd0ff', () => { c.moveTo(-28, -18); c.lineTo(28, -18); c.lineTo(38, 34); c.lineTo(-38, 34); c.closePath(); });
+    shape('#0000', () => { c.moveTo(-24, -18); c.quadraticCurveTo(0, -58, 24, -18); c.moveTo(-32, 8); c.lineTo(-52, -14); }); words('80°C', 0, 16); },
+  sieve() { shape('#0000', () => { c.moveTo(34, 0); c.lineTo(60, -10); }); oval(0, 0, 42, 18, '#d9dee2');
+    if (scoops && sift < 1) oval(0, 0, (scoops * 10) * (1 - sift) + 4, 8 * (1 - sift) + 2, '#6fae3f'); },
+  whisk() { shape('#c99a4b', () => c.roundRect(-9, -48, 18, 40, 6)); c.strokeStyle = '#6b4a25'; c.lineWidth = 4;
+    for (const x of [-24, -12, 0, 12, 24]) { c.beginPath(); c.moveTo(0, -8); c.quadraticCurveTo(x * 1.4, 12, x, 36); c.stroke(); } }
+};
+function bowl() {
+  oval(180, 345, 100, 16, '#0002');
+  shape('#4a6b8a', () => { c.moveTo(92, 275); c.quadraticCurveTo(102, 350, 140, 352); c.lineTo(220, 352); c.quadraticCurveTo(258, 350, 268, 275); c.closePath(); });
+  oval(180, 275, 88, 38, '#fffaf0');
+  if (water > 0) oval(180, 281, 42 + water * 36, 14 + water * 16, froth > .7 ? '#a8d672' : '#5f9e3f');
+  else if (sift > 0) oval(180, 290, 12 + sift * 34, 5 + sift * 10, '#6fae3f');
+  for (let i = 0; i < froth * 50; i++) { c.fillStyle = '#e4f7c4'; c.beginPath(); c.arc(180 + Math.sin(i * 7) * 62, 281 + Math.cos(i * 11) * 20, 2 + i % 3, 0, 7); c.fill(); }
+}
+// where each thing is right now
+function where(name) {
+  if (down?.item === name) return name === 'sieve' && step === 'sift' ? [Math.max(130, Math.min(230, down.x)), 215] : [down.x, down.y - 25];
+  if (name === 'sieve' && (step === 'scoop' || step === 'sift')) return [180, 215];
+  return HOME[name];
+}
+function draw() {
+  c.fillStyle = '#f3e2c0'; c.fillRect(0, 0, 360, 100);
+  c.fillStyle = '#c99563'; c.fillRect(0, 100, 360, 340);
+  c.fillStyle = '#0002'; for (let y = 130; y < 440; y += 52) c.fillRect(0, y, 360, 2);
+  bowl();
+  if (step === 'done' && cheer) {                          // your onigiri cheers
+    shape('#fffaf0', () => { c.moveTo(180, 20); c.bezierCurveTo(215, 20, 270, 130, 250, 160); c.quadraticCurveTo(180, 185, 110, 160); c.bezierCurveTo(90, 130, 145, 20, 180, 20); });
+    shape('#2f4a38', () => c.rect(155, 138, 50, 32));
+    for (const x of [152, 208]) oval(x, 102, 7, 8, '#3a2a20');
+    shape('#c63d5a', () => c.arc(180, 117, 13, 0, Math.PI));
+  }
+  if (step !== 'idle' && step !== 'done') words(`⏱ ${Math.ceil(left)}s`, 180, 50, 26);
+  const names = Object.keys(HOME).sort((a, b) => (a === down?.item) - (b === down?.item));   // held item on top
+  for (const name of names) {
+    const [x, y] = where(name);
+    c.save(); c.translate(x, y);
+    if (NEEDS[step] === name && down?.item !== name) { c.shadowColor = '#fff'; c.shadowBlur = 40; }
+    if (name === 'kettle' && step === 'pour' && down && near(down)) c.rotate(-.5);
+    ART[name](); c.restore();
+  }
+  if (step === 'pour') {
+    if (down?.item === 'kettle' && near(down)) { c.strokeStyle = '#8fd0ff'; c.lineWidth = 7; c.beginPath(); c.moveTo(down.x - 48, down.y - 30); c.quadraticCurveTo(down.x - 60, down.y, 180, 280); c.stroke(); }
+    shape('#fffaf0', () => c.roundRect(10, 235, 20, 120, 10));
+    c.fillStyle = '#8fd0ff'; c.fillRect(13, 352 - water * 114, 14, water * 114);
+    c.fillStyle = '#5ec66a99'; c.fillRect(6, 352 - (low + .06) * 114, 28, .06 * 114);
+  }
+}
+function go(next) { step = next; down = null; if (SAY[next]) $('say').textContent = SAY[next]; }
+function progress() {
+  const p = { scoop: scoops / 3, sift, pour: water / low, whisk: froth }[step] ?? 0;
+  $('bar').firstElementChild.style.width = Math.min(100, p * 100) + '%';
+}
+function finish(fail) {
+  const stars = left > 6 ? 3 : left > 3 ? 2 : 1;
+  go('done');
+  if (fail) $('say').textContent = `${fail} Try again`;
+  else {
+    let data = {};
+    try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+    data.matcha = (data.matcha || 0) + 1;
+    // 5 coins a star; the 6 coin wins a day are shared with the other games
+    const today = new Date().toDateString(), wins = data.winDay === today ? data.wins : 0;
+    const earned = wins < 6 ? stars * 5 : 0;
+    if (earned) Object.assign(data, { coins: (data.coins || 0) + earned, wins: wins + 1, winDay: today });
+    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
+    $('say').textContent = `${'⭐'.repeat(stars)} ` + (earned ? `+${earned} 🪙 · ${data.coins} coins` : 'No coin wins left today');
+  }
+  cheer = !fail;
+  $('play').textContent = fail ? 'Try again' : 'Make another'; $('play').hidden = false;
+}
+const point = e => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * 360, y: (e.clientY - r.top) / r.height * 440 }; };
+canvas.onpointerdown = e => {
+  canvas.setPointerCapture(e.pointerId);
+  const p = point(e), item = NEEDS[step];
+  if (!item) return;
+  const [x, y] = where(item);                    // only the glowing item can be picked up
+  if (Math.hypot(p.x - x, p.y - y) < 60) down = { ...p, item };
+};
+canvas.onpointermove = e => {
+  if (!down) return;
+  const p = point(e), dx = Math.abs(p.x - down.x);
+  if (step === 'sift') sift = Math.min(1, sift + dx / 2000);
+  if (step === 'whisk' && near(p)) froth = Math.min(1, froth + dx / 2200);
+  Object.assign(down, p);
+};
+canvas.onpointerup = canvas.onpointercancel = () => {
+  if (!down) return;
+  if (step === 'sieve' && near(down)) go('scoop');
+  else if (step === 'scoop' && Math.hypot(down.x - 180, down.y - 225) < 80) scoops++;
+  else if (step === 'pour' && water > .1) { if (water >= low && water <= low + .06) go('whisk'); else finish(water < low ? 'Not enough water!' : 'Too much water!'); }
+  down = null;
+};
+let last = 0;
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (step === 'pour' && down && near(down)) water = Math.min(1, water + dt * .45);
+  if (step === 'scoop' && scoops >= 3) go('sift');
+  else if (step === 'sift' && sift >= 1) go('pour');
+  else if (step === 'whisk' && froth >= 1) finish();
+  if (step !== 'idle' && step !== 'done') {
+    left -= dt;                                  // 20 seconds for the whole cup
+    if (step === 'sift') sift = Math.max(0, sift - dt * .16);
+    if (step === 'whisk') froth = Math.max(0, froth - dt * .16);
+    if (left <= 0) { left = 0; finish('Time’s up!'); }
+  }
+  progress(); draw(); requestAnimationFrame(frame);
+}
+$('play').onclick = () => { scoops = sift = water = froth = 0; down = null; left = 20; low = .5 + Math.random() * .25; /* the line moves every round */ $('play').hidden = true; go('sieve'); };
+requestAnimationFrame(frame);
+</script>
