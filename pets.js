@@ -2,10 +2,16 @@
 (() => {
   const PRICE = 15;                                           // QR codes for each extra pet
 
-  // One verified QR code = one feeding and one stamp. The online code checker will call this later.
-  window.claimCode = () => {
-    save.food++; save.claims = (save.claims || 0) + 1; save.stamps = (save.stamps || 0) + 1; show();
-  };
+  // redeem.html counts verified QR codes in save.claimed; each new one is also one stamp
+  function countCodes() {
+    const fresh = (save.claimed || 0) - (save.claims || 0);
+    if (fresh > 0) { save.claims = save.claimed; save.stamps = (save.stamps || 0) + fresh; }
+  }
+  // if a code is redeemed in another tab while the pet is open, pick it up instead of saving over it
+  addEventListener('storage', e => {
+    if (e.key !== KEY || !e.newValue) return;
+    try { Object.assign(save, JSON.parse(e.newValue)); show(); } catch {}
+  });
 
   const style = document.createElement('style');
   style.textContent = `
@@ -200,6 +206,7 @@
   save.pets = save.pets || {};
   const oldShow = show;
   show = function () {
+    countCodes();
     oldShow();
     const label = unlocked() ? '🐾 Other Pets' : '🔒 Other Pets';
     if ($('swap').textContent !== label) $('swap').textContent = label;
