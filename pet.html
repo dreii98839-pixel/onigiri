@@ -3,17 +3,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>My Onigiri Pet</title>
 <script>
-try {
-  const RESET = '2026-12-27';
-  if (localStorage.getItem('reset-done') !== RESET) {
-    Object.keys(localStorage)
-      .filter(key => key.startsWith('onigiri'))
-      .forEach(key => localStorage.removeItem(key));
-    localStorage.setItem('reset-done', RESET);
-  }
-} catch {}
-</script>
-<script>
   // Always show the welcome page first. Its button adds #play to the address.
   if (location.hash === '#play') history.replaceState(null, '', location.pathname + location.search);
   else location.replace('./' + location.search);
@@ -90,7 +79,7 @@ try {
   <div id="stage"></div>
   <nav>
     <button id="feed"></button>
-    <button id="swap">🔄 Change pet</button>
+    <button id="swap">🔒 Other Pets</button>
     <button id="food" hidden>Add test food + coins</button>
     <button id="wear">👓 Wardrobe</button>
     <button id="store">🛋️ Furniture</button>
@@ -278,8 +267,12 @@ function makeFriend([type, color, open]) {
 const $ = id => document.getElementById(id);
 const names = ['Ume', 'Nori', 'Sakura', 'Koko', 'Miso', 'Mikan', 'Sora', 'Yuzu'];
 let save = { pet: 1, xp: 0, food: 3, names: {}, wear: {}, coins: 0, home: {}, owned: {} };
-try { Object.assign(save, JSON.parse(localStorage.getItem('onigiri'))); } catch {}
 const testing = new URLSearchParams(location.search).has('test');
+const KEY = testing ? 'onigiri-test' : 'onigiri';          // the test website keeps its own save
+try { Object.assign(save, JSON.parse(localStorage.getItem(KEY))); } catch {}
+if (testing) {                                              // everything unlocked for testing
+  save.xp = Math.max(save.xp, 120); save.food = Math.max(save.food, 99);
+}
 $('food').hidden = !testing;
 
 THREE.ColorManagement.legacyMode = false;
@@ -302,6 +295,10 @@ function show() {
   const xp = save.xp % 30, lv = level();
   $('title').textContent = petName() + ' ✏️';
   $('level').textContent = 'Level ' + lv;
+  if (testing) {
+    save.coins = 9999;
+    if (typeof furniture !== 'undefined') for (const id in furniture) if (!(id in save.home)) save.home[id] = false;
+  }
   $('coins').textContent = '🪙 ' + save.coins;
   furnish();
   $('fill').style.width = xp / 30 * 100 + '%';
@@ -310,7 +307,7 @@ function show() {
   $('next').textContent = lv < 3 ? '🎉 Party hat at Level 3' : lv < 5 ? '💃 Dance at Level 5' : 'All rewards unlocked!';
   $('feed').textContent = '🍙 Feed (' + save.food + ')';
   $('feed').classList.toggle('empty', !save.food);
-  try { localStorage.setItem('onigiri', JSON.stringify(save)); } catch {}
+  try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {}
 }
 // Wardrobe: each pet remembers its own outfit
 const wardrobe = {
@@ -351,7 +348,7 @@ let sleeves = [];
 // Coin prices. Anything not listed is free. save.owned keeps what has been bought, for all pets
 const prices = { sweater: 60, jersey: 60, hoodie: 80, sailor: 80, tropical: 80, overalls: 80, raincoat: 100, pajamas: 100, apron: 100,
   barong: 120, dress: 120, kimono: 150, tuxedo: 150, bee: 150, cape: 200 };
-const owns = id => !prices[id] || !!save.owned[id];
+const owns = id => testing || !prices[id] || !!save.owned[id];
 let trying = null;                                            // worn for a look only, until bought
 function putOnClothes(id) {
   const T = THREE, { arms } = pet.userData;
@@ -768,7 +765,7 @@ $('store').onclick = () => openShop(true);
 $('close').onclick = () => openShop(false);
 // reload the save if the phone brings back an old copy of this page (e.g. with the Back button)
 addEventListener('pageshow', e => {
-  if (e.persisted) try { Object.assign(save, JSON.parse(localStorage.getItem('onigiri'))); show(); } catch {}
+  if (e.persisted) try { Object.assign(save, JSON.parse(localStorage.getItem(KEY))); show(); } catch {}
 });
 
 function build() {
@@ -861,10 +858,6 @@ $('feed').onclick = () => {
   }, 1800);
 };
 $('food').onclick = () => { save.food++; save.coins += 50; show(); };
-$('swap').onclick = () => {
-  wake(); save.pet = (save.pet + 1) % cast.length; build(); show(); beep(500, 700);
-  act('jump', 'Hi, I am ' + petName() + '!');
-};
 $('title').onclick = () => {
   const name = (prompt('Name your pet', petName()) || '').trim().slice(0, 12);
   if (name) { save.names[save.pet] = name; show(); act('jump', 'I love my name!'); }
@@ -916,6 +909,8 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 </script>
 <script src="dance.js"></script>
 <script src="bars.js"></script>
+<script src="pets.js"></script>
+<script>document.getElementById('puzzle').href = 'games.html' + location.search;</script>
 <script>
 // Surprise moments: now and then the pet hiccups, sneezes or finds a coin
 (() => {
@@ -956,7 +951,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
     coin.style.left = (Math.random() < .5 ? 8 : 74) + '%';
     coin.onclick = () => {
       coin.remove(); wake();
-      try { save.coins = JSON.parse(localStorage.getItem('onigiri')).coins ?? save.coins; } catch {}
+      try { save.coins = JSON.parse(localStorage.getItem(KEY)).coins ?? save.coins; } catch {}
       if (save.foundDay !== today()) { save.foundDay = today(); save.found = 0; }
       const worth = 2 + Math.floor(Math.random() * 4);        // 2 to 5 coins
       save.found++; save.coins += worth; show();
