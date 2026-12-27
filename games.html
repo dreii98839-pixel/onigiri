@@ -3,8 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mini Games</title>
 <style>
-  :root { color-scheme: light dark; --bg:#eef3e6; --ink:#1f3327; --card:#fffdf6 }
-  @media (prefers-color-scheme: dark) { :root { --bg:#16231b; --ink:#eef3e6; --card:#27392d } }
+  :root { color-scheme: dark; --bg:#16231b; --ink:#eef3e6; --card:#27392d }
   * { box-sizing: border-box; margin: 0 }
   body { background: var(--bg); color: var(--ink); font: 16px/1.4 ui-rounded, system-ui, sans-serif }
   main { max-width: 430px; min-height: 100vh; min-height: 100dvh; margin: auto; display: flex; flex-direction: column; gap: 14px; text-align: center;
@@ -25,9 +24,12 @@
   <a class="back" href="pet.html#play">⬅ Back to pet</a>
 </main>
 <script>
+const KEY = new URLSearchParams(location.search).has('test') ? 'onigiri-test' : 'onigiri';
+// stay on the test website when moving between pages
+if (location.search) document.querySelectorAll('a[href]').forEach(a => a.href = a.getAttribute('href').replace(/(#|$)/, location.search + '$1'));
   function count() {
     let data = {};
-    try { data = JSON.parse(localStorage.getItem('onigiri')) || {}; } catch {}
+    try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
     const wins = data.winDay === new Date().toDateString() ? data.wins : 0;
     document.getElementById('left').textContent = `🪙 ${data.coins || 0} coins · ${Math.max(0, 6 - wins)} of 6 coin wins left today`;
   }

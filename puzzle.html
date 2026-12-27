@@ -3,8 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Onigiri Puzzle</title>
 <style>
-  :root { color-scheme: light dark; --bg:#eef3e6; --ink:#1f3327; --card:#fffdf6; --plum:#c63d5a }
-  @media (prefers-color-scheme: dark) { :root { --bg:#16231b; --ink:#eef3e6; --card:#27392d } }
+  :root { color-scheme: dark; --bg:#16231b; --ink:#eef3e6; --card:#27392d; --plum:#c63d5a }
   * { box-sizing: border-box; margin: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
   body { background: var(--bg); color: var(--ink); font: 16px/1.4 ui-rounded, system-ui, sans-serif }
   main { max-width: 430px; min-height: 100vh; min-height: 100dvh; margin: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center;
@@ -38,6 +37,9 @@
   </div>
 </main>
 <script>
+const KEY = new URLSearchParams(location.search).has('test') ? 'onigiri-test' : 'onigiri';
+// stay on the test website when moving between pages
+if (location.search) document.querySelectorAll('a[href]').forEach(a => a.href = a.getAttribute('href').replace(/(#|$)/, location.search + '$1'));
 // The picture is drawn in code, with something different in every corner so each piece can be told apart
 const picture = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
 <defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#7fc8f0"/><stop offset="1" stop-color="#ffe3c2"/></linearGradient></defs>
@@ -64,7 +66,7 @@ let earned = 0;
 const today = () => new Date().toDateString();              // the day changes at midnight on the phone
 function wallet() {
   try {
-    const data = JSON.parse(localStorage.getItem('onigiri')) || {};
+    const data = JSON.parse(localStorage.getItem(KEY)) || {};
     return { coins: data.coins || 0, wins: data.winDay === today() ? data.wins : 0 };
   } catch { return { coins: 0, wins: 0 }; }
 }
@@ -72,9 +74,9 @@ function reward() {
   const { coins, wins } = wallet();
   if (wins >= DAILY_WINS) return 0;
   try {
-    const data = JSON.parse(localStorage.getItem('onigiri')) || {};
+    const data = JSON.parse(localStorage.getItem(KEY)) || {};
     Object.assign(data, { coins: coins + prize(), winDay: today(), wins: wins + 1 });
-    localStorage.setItem('onigiri', JSON.stringify(data));
+    localStorage.setItem(KEY, JSON.stringify(data));
     return prize();
   } catch { return 0; }
 }
