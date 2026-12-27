@@ -290,11 +290,11 @@
 
   const style = document.createElement('style');
   style.textContent = `
-    nav button.rice { background: ${rice} center / 100% 100% no-repeat !important; border: 0 !important; border-radius: 0 !important;
-      box-shadow: none !important; color: #3a2a20 !important; display: flex; flex-direction: column; align-items: center;
+    nav .rice { background: ${rice} center / 100% 100% no-repeat !important; border: 0 !important; border-radius: 0 !important;
+      box-shadow: none !important; color: #3a2a20 !important; text-decoration: none; display: flex; flex-direction: column; align-items: center;
       justify-content: flex-end; padding: 0 4px 9px !important; font-size: 11px !important; line-height: 1.1 }
-    nav button.rice::before { content: ''; width: 36%; aspect-ratio: 1; flex: none; background: var(--icon) center / contain no-repeat }
-    nav button.rice:disabled { opacity: .5 }`;
+    nav .rice::before { content: ''; width: 36%; aspect-ratio: 1; flex: none; background: var(--icon) center / contain no-repeat }
+    nav .rice:disabled { opacity: .5 }`;
   document.head.appendChild(style);
 
   const nav = document.querySelector('nav');
@@ -302,7 +302,7 @@
   const watcher = new MutationObserver(paint);
   function paint() {
     watcher.disconnect();
-    nav.querySelectorAll('button').forEach(button => {
+    nav.querySelectorAll('button, a').forEach(button => {
       const kind = KINDS.find(([, words]) => words.test(button.textContent));
       if (!kind) return;              // unknown buttons stay as they are
       button.classList.add('rice');
