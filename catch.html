@@ -24,7 +24,7 @@
     <canvas></canvas>
     <div id="panel">
       <h1 id="title">Catch the Onigiri 🧺</h1>
-      <p id="text">Catch the falling onigiri. A moldy one costs a heart. Every 2 catches earn 1 coin.</p>
+      <p id="text">Catch the falling onigiri. Missing one or catching a moldy one costs a heart.</p>
       <p id="prize"></p>
       <p id="note"></p>
       <button id="play">Start</button>
@@ -140,10 +140,12 @@ function frame(now) {
   items = items.filter(i => {
     const before = i.y; i.y += (170 + passed * 6) * dt;
     if (before < top && i.y >= top && Math.abs(i.x - basket) * w < 58) {
-      if (i.bad) { lives--; flash = .45; navigator.vibrate?.(80); } else score++;
+      if (i.bad) { lives = Math.max(0, lives - 1); flash = .45; navigator.vibrate?.(80); } else score++;
       return false;
     }
-    return i.y < h + 40;
+    if (i.y < h + 40) return true;
+if (!i.bad) { lives = Math.max(0, lives - 1); flash = .45; navigator.vibrate?.(80); }
+return false;
   });
   hud(); draw();
   if (time <= 0 || !lives) { time = Math.max(0, time); hud(); finish(); }
