@@ -49,6 +49,8 @@
   #wardrobe button[aria-pressed=true] { background: var(--plum); color: #fff }
   .tabs { display: flex; gap: 6px }
   #wardrobe [hidden] { display: none }
+  #wardrobe #buy { background: #ffd34d; color: #1f3327 }
+  #clothes small { display: block; font-size: 10px }
   #clothes { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; align-items: center; padding: 14px calc(50% - 39px) }
   #clothes::-webkit-scrollbar { display: none }
   #wardrobe #clothes button { flex: 0 0 78px; width: 78px; height: 78px; border-radius: 50%; border: 3px solid #fff; padding: 2px; font-size: 11px; line-height: 1.2;
@@ -81,7 +83,7 @@
     <button id="food" hidden>Add test food + coins</button>
     <button id="wear">👓 Wardrobe</button>
     <button id="store">🛋️ Furniture</button>
-    <a id="puzzle" href="puzzle.html">🧩 Onigiri Puzzle</a>
+    <a id="puzzle" href="games.html">🎮 Mini Games</a>
   </nav>
   <section id="shop" aria-label="Furniture shop" hidden>
     <b>Furniture Shop</b>
@@ -96,6 +98,7 @@
     <div id="clothes" data-panel="clothes" aria-label="Swipe to choose clothes"></div>
     <div class="chips" id="glasses" data-panel="glasses"></div>
     <div class="chips" id="necklace" data-panel="necklace"></div>
+    <button id="buy" hidden></button>
     <button id="done">Done</button>
   </section>
 </main>
@@ -263,7 +266,7 @@ function makeFriend([type, color, open]) {
 
 const $ = id => document.getElementById(id);
 const names = ['Ume', 'Nori', 'Sakura', 'Koko', 'Miso', 'Mikan', 'Sora', 'Yuzu'];
-let save = { pet: 1, xp: 0, food: 3, names: {}, wear: {}, coins: 0, home: {} };
+let save = { pet: 1, xp: 0, food: 3, names: {}, wear: {}, coins: 0, home: {}, owned: {} };
 try { Object.assign(save, JSON.parse(localStorage.getItem('onigiri'))); } catch {}
 const testing = new URLSearchParams(location.search).has('test');
 $('food').hidden = !testing;
@@ -334,6 +337,11 @@ const cuts = {
   sweater: ['#2f9e8f'], jersey: ['#e2572b', '#ffffff'], tuxedo: ['#22222c'], pajamas: ['#34407a'], tropical: ['#18a7b5'], bee: ['#ffd23c', '#22222c']
 };
 let sleeves = [];
+// Coin prices. Anything not listed is free. save.owned keeps what has been bought, for all pets
+const prices = { sweater: 60, jersey: 60, hoodie: 80, sailor: 80, tropical: 80, overalls: 80, raincoat: 100, pajamas: 100, apron: 100,
+  barong: 120, dress: 120, kimono: 150, tuxedo: 150, bee: 150, cape: 200 };
+const owns = id => !prices[id] || !!save.owned[id];
+let trying = null;                                            // worn for a look only, until bought
 function putOnClothes(id) {
   const T = THREE, { arms } = pet.userData;
   sleeves.forEach(o => o.parent && o.parent.remove(o)); sleeves = [];
@@ -468,7 +476,8 @@ function dress() {
   const T = THREE, { front, type } = pet.userData, { glasses, necklace } = outfit();
   if (extras) pet.remove(extras);
   extras = new T.Group(); pet.add(extras);
-  const clothes = outfit().clothes || 'none';
+  const saved = outfit().clothes || 'none';
+  const clothes = trying || (owns(saved) ? saved : 'none');
   putOnClothes(clothes);
   const mat = (color, metalness = 0, roughness = .4) => new T.MeshStandardMaterial({ color, metalness, roughness, side: T.DoubleSide });
   const add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); extras.add(o); return o; };
@@ -557,16 +566,32 @@ function middle() {                                          // grow the outfit 
   }
   return best;
 }
-function putOn(id) {
-  if ((outfit().clothes || 'none') === id) return;
-  wake(); outfit().clothes = id; dress(); show(); beep(700, 900);
-  act('love', id === 'none' ? 'All natural!' : 'How do I look?');
+const wearing = () => trying || (owns(outfit().clothes || 'none') ? outfit().clothes || 'none' : 'none');
+function tags() {                                             // price under each locked outfit, and the Buy button
+  for (const b of $('clothes').children) b.querySelector('small').textContent = owns(b.dataset.id) ? '' : '🪙 ' + prices[b.dataset.id];
+  $('buy').hidden = !trying || $('clothes').hidden;
+  if (trying) $('buy').textContent = `🔓 Buy ${closet[trying][1]} for 🪙 ${prices[trying]}`;
 }
+function putOn(id) {
+  if (wearing() === id) return;
+  wake();
+  if (owns(id)) { trying = null; outfit().clothes = id; } else trying = id;
+  dress(); show(); tags(); beep(700, 900);
+  act('love', trying ? 'Just trying it on!' : id === 'none' ? 'All natural!' : 'How do I look?');
+}
+$('buy').onclick = () => {
+  wake();
+  const id = trying;
+  if (!id) return;
+  if (save.coins < prices[id]) { beep(220, 180); return act('shake', `I need ${prices[id] - save.coins} more coins.`, 1800); }
+  save.coins -= prices[id]; save.owned[id] = true; outfit().clothes = id; trying = null;
+  dress(); show(); tags(); beep(700, 900, 1100); burst(['✨'], 10); act('love', 'I love my new outfit!');
+};
 const centre = (b, behavior) => $('clothes').scrollTo({ left: b.offsetLeft - $('clothes').offsetLeft - ($('clothes').clientWidth - b.offsetWidth) / 2, behavior });
 let settle;
 $('clothes').replaceChildren(...Object.entries(closet).map(([id, [icon, label]]) => {
   const b = document.createElement('button');
-  b.innerHTML = `<span>${icon}</span>${label}`; b.dataset.id = id;
+  b.innerHTML = `<span>${icon}</span>${label}<small></small>`; b.dataset.id = id;
   b.onclick = () => { centre(b, 'smooth'); putOn(id); };
   return b;
 }));
@@ -577,7 +602,8 @@ $('clothes').onscroll = () => {
 function tab(name) {
   document.querySelectorAll('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== name);
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === name));
-  if (name === 'clothes') { centre($('clothes').querySelector(`[data-id="${outfit().clothes || 'none'}"]`), 'auto'); middle(); }
+  tags();
+  if (name === 'clothes') { centre($('clothes').querySelector(`[data-id="${wearing()}"]`), 'auto'); middle(); }
 }
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => tab(b.dataset.tab));
 function chips() {
@@ -597,6 +623,7 @@ function chips() {
 function openWardrobe(open) {
   $('wardrobe').hidden = !open; document.querySelector('nav').hidden = open;
   clearTimeout(settle);
+  if (!open && trying) { trying = null; dress(); }           // take off anything not bought
   if (open) { chips(); tab('clothes'); }
 }
 $('wear').onclick = () => openWardrobe(true);
@@ -878,3 +905,88 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 </script>
 <script src="dance.js"></script>
 <script src="bars.js"></script>
+<script>
+// Surprise moments: now and then the pet hiccups, sneezes or finds a coin
+(() => {
+  const COINS_A_DAY = 5;                                      // limit on found coins
+  const style = document.createElement('style');
+  style.textContent = `
+    .found { position: absolute; bottom: 14%; width: 58px; height: 58px; padding: 0; border-radius: 50%; z-index: 3; touch-action: manipulation;
+      background: radial-gradient(circle at 35% 30%, #fff6b8, #ffc928 55%, #d99a00); border: 4px solid #fff0a0; color: #8a5a00; font-size: 26px;
+      box-shadow: 0 0 18px #ffd34d; animation: drop .5s ease-out, shine 1s .5s ease-in-out infinite alternate }
+    @keyframes drop { from { transform: translateY(-160px) rotate(-180deg) } }
+    @keyframes shine { to { transform: scale(1.12) } }`;
+  document.head.appendChild(style);
+
+  const busy = () => document.hidden || asleep || action !== 'idle' || document.querySelector('nav').hidden
+    || document.querySelector('.found') || $('stage').classList.contains('bath');
+  const today = () => new Date().toDateString();
+  const coinsLeft = () => COINS_A_DAY - (save.foundDay === today() ? save.found : 0);
+  // a surprise should not count as the player touching the pet, so it can still fall asleep
+  const perform = (name, text, ms) => { const last = touched; act(name, text, ms); touched = last; };
+
+  function hiccup() {
+    perform('hiccup', 'Hic!', 2600);
+    [0, 900, 1800].forEach(wait => setTimeout(() => {
+      if (action !== 'hiccup') return;
+      beep(420, 760); $('say').textContent = wait ? $('say').textContent + ' Hic!' : 'Hic!';
+    }, wait));
+  }
+  function sneeze() {
+    perform('sneeze', 'Ah... ah...', 1900);
+    setTimeout(() => {
+      if (action !== 'sneeze') return;
+      $('say').textContent = 'CHOO!'; beep(900, 320, 180); burst(['💨', '💦'], 8);
+    }, 900);
+  }
+  function findCoin() {
+    const coin = document.createElement('button');
+    coin.className = 'found'; coin.textContent = '★'; coin.setAttribute('aria-label', 'Collect the coin');
+    coin.style.left = (Math.random() < .5 ? 8 : 74) + '%';
+    coin.onclick = () => {
+      coin.remove(); wake();
+      try { save.coins = JSON.parse(localStorage.getItem('onigiri')).coins ?? save.coins; } catch {}
+      if (save.foundDay !== today()) { save.foundDay = today(); save.found = 0; }
+      const worth = 2 + Math.floor(Math.random() * 4);        // 2 to 5 coins
+      save.found++; save.coins += worth; show();
+      beep(988, 1319); burst(['✨'], 10); act('jump', `Yay! +${worth} coins`, 1500);
+    };
+    $('stage').appendChild(coin);
+    perform('jump', 'Look, a coin! Tap it!', 1500);
+    beep(1175, 1568);
+    setTimeout(() => coin.remove(), 9000);
+  }
+
+  function surprise() {
+    if (busy()) return false;
+    const choices = [hiccup, sneeze];
+    if (coinsLeft() > 0) choices.push(findCoin);
+    choices[Math.floor(Math.random() * choices.length)]();
+    return true;
+  }
+  // every 25 to 60 seconds (every few seconds with ?test=1); try again soon if the pet is busy
+  function next(wait = testing ? 6000 : 25000 + Math.random() * 35000) {
+    setTimeout(() => next(surprise() ? undefined : 5000), wait);
+  }
+  next();
+
+  // the body movements, applied just before each frame is drawn
+  const render = view.render.bind(view);
+  view.render = (world, camera) => {
+    const t = (performance.now() - from) / 1000;
+    if (action === 'hiccup') {
+      const k = t % .9;
+      if (k < .22) { pet.position.y += Math.sin(k / .22 * Math.PI) * .06; pet.scale.y *= 1.06; }
+    }
+    if (action === 'sneeze') {
+      if (t < .9) { pet.rotation.x = -.22 * t / .9; pet.scale.y *= 1 + .07 * t / .9; }     // breathe in
+      else {                                                                               // choo!
+        const fade = Math.max(0, 1 - (t - .9) / .6);
+        pet.rotation.x = .35 * fade; pet.scale.y *= 1 - .12 * fade; pet.position.x += Math.sin(t * 50) * .012 * fade;
+      }
+      if (t < 1.3) pet.userData.eyes.forEach(o => o.scale.y = .15);
+    }
+    render(world, camera);
+  };
+})();
+</script>
