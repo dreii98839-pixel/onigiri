@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bento Rush</title>
+<style>
+  * { box-sizing: border-box; margin: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
+  body { background: #16231b; color: #eef3e6; font: 16px/1.4 ui-rounded, system-ui, sans-serif; touch-action: manipulation }
+  main { max-width: 430px; min-height: 100vh; min-height: 100dvh; margin: auto; display: flex; flex-direction: column; gap: 12px; text-align: center;
+    padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)) }
+  header { display: flex; justify-content: space-between; background: #27392d; border-radius: 18px; padding: 12px 16px; font-weight: 700 }
+  #stand { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; background: #f6e7c8; color: #3a2a20; border-radius: 22px; padding: 16px;
+    border-top: 18px solid #c63d5a }
+  #who { font-size: 56px } #msg { font-size: 22px; font-weight: 800 }
+  #order { display: flex; justify-content: center; gap: 6px; min-height: 60px }
+  #order svg { width: 56px; background: #fff; border-radius: 14px; border: 3px solid #fff } #order svg.done { border-color: #4caf50; opacity: .45 }
+  #time { height: 14px; background: #0002; border-radius: 99px; overflow: hidden } #time i { display: block; height: 100%; width: 0; background: #f59b38 }
+  #keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px }
+  button, a { border: 0; border-radius: 18px; padding: 10px; background: #27392d; color: #eef3e6; font: 700 15px ui-rounded, system-ui, sans-serif; text-decoration: none; touch-action: manipulation }
+  #keys svg { width: 52px; display: block; margin: auto } #play { background: #c63d5a; font-size: 18px; padding: 16px }
+  [hidden] { display: none !important }
+</style>
+<main>
+  <header><span id="score">⭐ 0</span><span id="combo">×1</span><span id="clock">🍱 0</span></header>
+  <div id="stand">
+    <p id="who">🍱</p><p id="msg">Open your bento stand!</p>
+    <div id="order"></div><div id="time"><i></i></div><p id="note">Tap the ingredients in the order shown.</p>
+  </div>
+  <div id="keys" hidden></div>
+  <button id="play">Start</button>
+  <a href="games.html">Other games</a>
+  <a href="pet.html#play">⬅ Back to pet</a>
+</main>
+<script>
+const KEY = new URLSearchParams(location.search).has('test') ? 'onigiri-test' : 'onigiri';
+if (location.search) document.querySelectorAll('a').forEach(a => a.href = a.getAttribute('href').replace(/(#|$)/, location.search + '$1'));
+const $ = id => document.getElementById(id);
+const DAILY_WINS = 6;                  // coin wins are shared with the other games
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+const O = 'stroke="#3a2a20" stroke-width="2.5" stroke-linejoin="round"';
+const svg = body => `<svg viewBox="0 0 48 48">${body}</svg>`;
+// name, orders served (ever) needed to unlock it, icon
+const FOOD = [
+  ['Rice', 0, svg(`<path d="M24 7C31 7 44 30 42 36S33 42 24 42 8 41 6 36 17 7 24 7Z" fill="#fffaf0" ${O}/>`)],
+  ['Salmon', 0, svg(`<rect x="6" y="14" width="36" height="22" rx="10" fill="#ff8a65" ${O}/><path d="M16 15l-5 19M27 15l-5 20M38 17l-5 17" stroke="#ffd2c2" stroke-width="3"/>`)],
+  ['Seaweed', 0, svg(`<rect x="11" y="8" width="26" height="32" rx="3" fill="#2f4a38" ${O}/>`)],
+  ['Egg', 0, svg(`<rect x="7" y="13" width="34" height="24" rx="6" fill="#ffd34d" ${O}/><path d="M9 21h30M9 29h30" stroke="#e0a82e" stroke-width="3"/>`)],
+  ['Ume', 5, svg(`<circle cx="24" cy="26" r="15" fill="#c63d5a" ${O}/><path d="M24 11q4-8 12-6-3 8-12 6Z" fill="#56924c" ${O}/>`)],
+  ['Shrimp', 15, svg(`<path d="M37 12C18 6 6 20 11 32s22 11 25 2l-9-3c-4 5-11 0-7-7 3-5 9-5 14-3Z" fill="#ffab91" ${O}/>`)]
+];
+let playing = false, pool, order, step, score, streak, served = 0, left, limit, last;
+const mult = () => Math.min(4, 1 + Math.floor(streak / 2));     // Rush Hour: x2, x3, x4
+
+function hud() {
+  $('score').textContent = '⭐ ' + score;
+  $('combo').textContent = mult() > 1 ? `🔥 Rush ×${mult()}` : '×1';
+  $('clock').textContent = `🍱 ${served}`;
+}
+function next() {
+  const size = Math.min(5, 3 + Math.floor(served / 3));
+  order = Array.from({ length: size }, () => pool[Math.floor(Math.random() * pool.length)]);
+  step = 0; limit = left = Math.max(size * .35, 5 * .93 ** served);   // faster after every order
+  $('who').textContent = ['🧒', '👵', '🧑‍🍳', '🐱', '🍙'][Math.floor(Math.random() * 5)];
+  $('order').innerHTML = order.map(i => FOOD[i][2]).join('');
+  $('order').setAttribute('aria-label', order.map(i => FOOD[i][0]).join(', then '));
+}
+function miss(text) { navigator.vibrate?.(150); finish(text); }          // one mistake ends the game
+function tap(i) {
+  if (!playing) return;
+  if (order[step] !== i) return miss('Wrong one!');
+  $('order').children[step++].classList.add('done');
+  if (step < order.length) return;
+  score += order.length * mult(); served++; streak++;
+  $('msg').textContent = streak > 1 ? 'Rush Hour! 🔥' : 'Yum! Thank you!';
+  next(); hud();
+}
+function start() {
+  const before = load().served || 0;
+  pool = FOOD.map((f, i) => i).filter(i => before >= FOOD[i][1]);
+  $('keys').innerHTML = '';
+  pool.forEach(i => {
+    const b = document.createElement('button');
+    b.innerHTML = FOOD[i][2] + FOOD[i][0];
+    b.onpointerdown = e => { e.preventDefault(); tap(i); };
+    b.onclick = e => { if (e.detail === 0) tap(i); };
+    $('keys').appendChild(b);
+  });
+  score = streak = served = 0; playing = true; last = performance.now();
+  $('keys').hidden = false; $('play').hidden = true; $('msg').textContent = 'Order up!'; $('note').textContent = '';
+  next(); hud(); requestAnimationFrame(frame);
+}
+function finish(why) {
+  playing = false;
+  const data = load(), today = new Date().toDateString(), wins = data.winDay === today ? data.wins : 0;
+  const earned = wins < DAILY_WINS ? Math.min(20, Math.floor(score / 4)) : 0;
+  const before = data.served || 0, total = before + served;
+  Object.assign(data, { served: total, happy: Math.min(100, (data.happy || 0) + served * 2) });
+  if (earned) Object.assign(data, { coins: (data.coins || 0) + earned, wins: wins + 1, winDay: today });
+  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
+  const fresh = FOOD.filter(f => f[1] > before && f[1] <= total).map(f => f[0]);
+  $('who').textContent = '🍱'; $('order').innerHTML = ''; $('time').firstElementChild.style.width = 0;
+  $('msg').textContent = `${why} You served ${served} orders`;
+  $('note').textContent = `+${earned} 🪙 · Happiness ${data.happy}%` + (fresh.length ? ` · New: ${fresh.join(', ')}!` : '') + (wins >= DAILY_WINS ? ' · No coin wins left today' : '');
+  $('keys').hidden = true; $('play').hidden = false; $('play').textContent = 'Play again';
+}
+function frame(now) {
+  if (!playing) return;
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  left -= dt;
+  if (left <= 0) return miss('Too slow!');
+  $('time').firstElementChild.style.width = left / limit * 100 + '%';
+  hud(); requestAnimationFrame(frame);
+}
+$('play').onclick = start;
+</script>
