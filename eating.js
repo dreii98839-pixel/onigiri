@@ -89,7 +89,7 @@
     const u = pet.userData, eating = action === 'eat';
     // put the arms back once the meal is over
     if (posed && (!eating || posed !== pet)) {
-      posed.userData.arms.forEach(a => { a.position.set(...a.userData.rest); a.rotation.x = 0; });
+      posed.userData.arms.forEach(a => { a.position.set(...a.userData.meal); a.rotation.x = 0; });
       if (posed.userData.kit) posed.userData.kit.root.visible = false;
       posed = null;
     }
@@ -136,7 +136,7 @@
     const hold = smooth((t - .15) / .4) * (1 - smooth((t - 2.35) / .35));
     u.arms.forEach(a => {
       const side = a.userData.side;
-      const rest = a.userData.rest || (a.userData.rest = [a.position.x, a.position.y, a.position.z]);
+      const rest = a.userData.meal || (a.userData.meal = [a.position.x, a.position.y, a.position.z]);
       a.position.set(lerp(rest[0], side * .08, hold), lerp(rest[1], kit.food.position.y - .03, hold), lerp(rest[2], .15, hold));
       a.rotation.z = lerp(side * 1.15, side * .2, hold);
       a.rotation.x = -1.35 * hold;
