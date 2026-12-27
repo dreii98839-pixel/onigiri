@@ -3,6 +3,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>My Onigiri Pet</title>
 <script>
+try {
+  const RESET = '2026-12-27';
+  if (localStorage.getItem('reset-done') !== RESET) {
+    Object.keys(localStorage)
+      .filter(key => key.startsWith('onigiri'))
+      .forEach(key => localStorage.removeItem(key));
+    localStorage.setItem('reset-done', RESET);
+  }
+} catch {}
+</script>
+<script>
   // Always show the welcome page first. Its button adds #play to the address.
   if (location.hash === '#play') history.replaceState(null, '', location.pathname + location.search);
   else location.replace('./' + location.search);
