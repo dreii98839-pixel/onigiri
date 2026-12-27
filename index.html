@@ -2,6 +2,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Onigiri Pet</title>
+<script>
+try {
+  const RESET = '2026-12-27';
+  if (localStorage.getItem('reset-done') !== RESET) {
+    Object.keys(localStorage)
+      .filter(key => key.startsWith('onigiri'))
+      .forEach(key => localStorage.removeItem(key));
+    localStorage.setItem('reset-done', RESET);
+  }
+} catch {}
+</script>
 <style>
   :root { color-scheme: light dark; --bg:#eef3e6; --ink:#1f3327; --rice:#fffdf6; --plum:#c63d5a }
   @media (prefers-color-scheme: dark) { :root { --bg:#16231b; --ink:#eef3e6; --rice:#fffdf6; --plum:#e0607b } }
