@@ -277,3 +277,48 @@
   };
   show();
 })();
+
+// Onigiri-shaped buttons with custom icons instead of emojis
+(() => {
+  const ICONS = {"Feed": "<path d='M24 6C30 6 43 27 42 34S33 42 24 42 7 41 6 34 18 6 24 6Z' fill='#fffaf0' stroke='#3a2a20' stroke-width='2.2' stroke-linejoin='round'/><path d='M17 30h14v12H17Z' fill='#2f4a38' stroke='#3a2a20' stroke-width='2.2' stroke-linejoin='round'/>", "Talk": "<path d='M8 9h32a3 3 0 013 3v18a3 3 0 01-3 3H22l-10 8v-8H8a3 3 0 01-3-3V12a3 3 0 013-3Z' fill='#8fd0ff' stroke='#3a2a20' stroke-width='2.2' stroke-linejoin='round'/><path d='M14 19h4v4h-4ZM22 19h4v4h-4ZM30 19h4v4h-4Z' fill='#3a2a20' stroke='#3a2a20' stroke-width='2.2' stroke-linejoin='round'/>", "Bathroom": "<path d='M5 25h38v5a11 11 0 01-11 11H16A11 11 0 015 30Z' fill='#ffffff' stroke='#3a2a20' stroke-width='2.2' stroke-linejoin='round'/><path d='M14 18a5 5 0 1010 0 5 5 0 10-10 0ZM26 13a4 4 0 108 0 4 4 0 10-8 0Z' fill='#8fd0ff' stroke='#3a2a20' stroke-width='2.2' stroke-linejoin='round'/>", "Dance": "<path d='M18 10l22-5v27a6 5 0 11-4-5V14l-14 3v20a6 5 0 11-4-5Z' fill='#ffd34d' stroke='#3a2a20' stroke-width='2.2' stroke-linejoin='round'/>", "Wardrobe": "<path d='M16 7l-12 8 5 9 5-3v20h20V21l5 3 5-9-12-8c-3 6-13 6-16 0Z' fill='#f28ba0' stroke='#3a2a20' stroke-width='2.2' stroke-linejoin='round'/>", "Furniture": "<path d='M11 12h26a3 3 0 013 3v9H8v-9a3 3 0 013-3ZM5 23h7v7h24v-7h7v14H5ZM8 37h5v5H8ZM35 37h5v5h-5Z' fill='#e0a266' stroke='#3a2a20' stroke-width='2.2' stroke-linejoin='round'/>", "Games": "<path d='M14 14h20a11 11 0 0111 11v6a7 7 0 01-12 4l-3-3H18l-3 3a7 7 0 01-12-4v-6a11 11 0 0111-11Z' fill='#b9a3f0' stroke='#3a2a20' stroke-width='2.2' stroke-linejoin='round'/><path d='M12 21h4v4h4v4h-4v4h-4v-4H8v-4h4ZM33 21h4v4h-4ZM29 27h4v4h-4Z' fill='#3a2a20' stroke='#3a2a20' stroke-width='2.2' stroke-linejoin='round'/>", "Swap": "<path d='M10 14h22V7l11 10-11 10v-7H10ZM38 34H16v7L5 31l11-10v7h22Z' fill='#9fd37a' stroke='#3a2a20' stroke-width='2.2' stroke-linejoin='round'/>"};
+  // which icon goes on a button, judged by its label
+  const KINDS = [['Feed', /feed/i], ['Talk', /talk/i], ['Bathroom', /bath/i], ['Dance', /danc|hungry/i],
+    ['Wardrobe', /wardrobe|wear|dress|outfit|cloth/i], ['Furniture', /furni|room|store|shop/i],
+    ['Games', /game|puzzle|play|catch/i], ['Swap', /swap|switch|change|friend|pet/i]];
+  const url = body => `url("data:image/svg+xml,${encodeURIComponent(body)}")`;
+  const rice = url("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M50 3C64 3 98 58 97 74S78 97 50 97 4 90 3 74 36 3 50 3Z' fill='#fffaf0' stroke='#c63d5a' stroke-width='3'/></svg>");
+
+  const style = document.createElement('style');
+  style.textContent = `
+    nav button.rice { background: ${rice} center / 100% 100% no-repeat !important; border: 0 !important; border-radius: 0 !important;
+      box-shadow: none !important; color: #3a2a20 !important; display: flex; flex-direction: column; align-items: center;
+      justify-content: flex-end; padding: 0 4px 9px !important; font-size: 11px !important; line-height: 1.1 }
+    nav button.rice::before { content: ''; width: 36%; aspect-ratio: 1; flex: none; background: var(--icon) center / contain no-repeat }
+    nav button.rice:disabled { opacity: .5 }`;
+  document.head.appendChild(style);
+
+  const nav = document.querySelector('nav');
+  const options = { childList: true, subtree: true, characterData: true };
+  const watcher = new MutationObserver(paint);
+  function paint() {
+    watcher.disconnect();
+    nav.querySelectorAll('button').forEach(button => {
+      const kind = KINDS.find(([, words]) => words.test(button.textContent));
+      if (!kind) return;              // unknown buttons stay as they are
+      button.classList.add('rice');
+      button.style.setProperty('--icon', url(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'>${ICONS[kind[0]]}</svg>`));
+      // hide the emoji without changing the button's text, so the game's own code still matches it
+      const first = button.firstChild;
+      const emoji = first && first.nodeType === 3 && first.textContent.match(/^[\p{Extended_Pictographic}\u{FE0F}\u{200D}]+\s*/u);
+      if (emoji) {
+        const hide = document.createElement('span');
+        hide.hidden = true;
+        hide.textContent = emoji[0];
+        first.textContent = first.textContent.slice(emoji[0].length);
+        button.prepend(hide);
+      }
+    });
+    watcher.observe(nav, options);    // the game rewrites labels, so repaint when it does
+  }
+  paint();
+})();
