@@ -40,7 +40,6 @@
   button:active { transform: translateY(3px); box-shadow: 0 1px 0 #0003 }
   h1 button { font: inherit; padding: 0; background: none; box-shadow: none; touch-action: manipulation }
   #swap, #food { touch-action: manipulation }
-  #talk { background: var(--plum); color: #fff }
   #feed.empty { opacity: .55 }
   nav[hidden], #wardrobe[hidden], #shop[hidden] { display: none }
   #puzzle { text-align: center; text-decoration: none; padding: 14px; border-radius: 99px; background: var(--card); color: var(--ink); font-weight: 700; box-shadow: 0 4px 0 #0003 }
@@ -77,7 +76,6 @@
   <p id="say" role="status">Tap your pet!</p>
   <div id="stage"></div>
   <nav>
-    <button id="talk">🎤 Hold to talk</button>
     <button id="feed"></button>
     <button id="swap">🔄 Change pet</button>
     <button id="food" hidden>Add test food + coins</button>
@@ -282,7 +280,7 @@ const shadow = new THREE.Mesh(new THREE.CircleGeometry(.2, 32),
   new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: .18, depthWrite: false }));
 shadow.rotation.x = -Math.PI / 2; shadow.position.y = -.398; scene.add(shadow);
 
-let pet, hat, snack, action = 'idle', from = 0, until = 0, talking = false, touched = performance.now(), asleep = false;
+let pet, hat, snack, action = 'idle', from = 0, until = 0, touched = performance.now(), asleep = false;
 const level = () => 1 + Math.floor(save.xp / 30);
 const petName = () => save.names[save.pet] || names[save.pet];
 
@@ -834,35 +832,7 @@ $('title').onclick = () => {
   if (name) { save.names[save.pet] = name; show(); act('jump', 'I love my name!'); }
 };
 
-// Talk back: record while the button is held, then replay higher
-let rec, held = false;
-async function start(e) {
-  e.preventDefault(); held = true;
-  $('talk').setPointerCapture(e.pointerId);
-  wake(); act('idle', 'Listening...', 0);
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    if (!held) return stream.getTracks().forEach(t => t.stop());
-    const parts = [];
-    rec = new MediaRecorder(stream);
-    rec.ondataavailable = ev => parts.push(ev.data);
-    rec.onstop = async () => {
-      stream.getTracks().forEach(t => t.stop());
-      try {
-        const sound = ctx.createBufferSource();
-        sound.buffer = await ctx.decodeAudioData(await new Blob(parts).arrayBuffer());
-        sound.playbackRate.value = 1.5;
-        sound.connect(ctx.destination);
-        sound.onended = () => { talking = false; $('say').textContent = 'Tap your pet!'; };
-        talking = true; $('say').textContent = 'Talking...'; sound.start();
-      } catch { $('say').textContent = 'I did not catch that. Hold a bit longer.'; }
-    };
-    rec.start(); $('say').textContent = 'Listening...';
-  } catch { $('say').textContent = 'Allow the microphone to talk to me.'; }
-}
-function stop() { held = false; if (rec && rec.state === 'recording') rec.stop(); }
-$('talk').onpointerdown = start;
-$('talk').onpointerup = $('talk').onpointercancel = stop;
+const held = false, talking = false;
 
 build(); show();
 act('love', (new Date().getHours() < 12 ? 'Good morning!' : new Date().getHours() < 18 ? 'Good afternoon!' : 'Good evening!') + ' Tap me!', 1500);
