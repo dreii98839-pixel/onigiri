@@ -1,10 +1,10 @@
-const CACHE = 'rice-ar-v8';
+const CACHE = 'rice-ar-v9';
 const scripts = [
   'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js',
   'https://aframe.io/releases/1.5.0/aframe.min.js',
   'https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js'
 ];
-const files = ['./', 'index.html', 'ar.html', 'pet.html', 'games.html', 'puzzle.html', 'catch.html', 'redeem.html',
+const files = ['./', 'index.html', 'ar.html', 'pet.html', 'games.html', 'puzzle.html', 'catch.html', 'gamelook.js', 'redeem.html',
   'dance.js', 'bars.js', 'eating.js', 'furniture.js', 'backgrounds.js', 'pets.js', 'interact.js', 'music.js',
   'https://cdn.jsdelivr.net/gh/hiukim/mind-ar-js@1.2.5/examples/image-tracking/assets/card-example/card.mind'];
 
