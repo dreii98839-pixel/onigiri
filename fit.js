@@ -22,6 +22,7 @@
     .size-1 h1 { font-size: 17px }
     .size-1 .stat { margin-top: 0; font-size: 11px }
     .size-1 .stat div { height: 7px }
+    .size-1 .stat svg { width: 17px; height: 17px }
     .size-1 header small { font-size: 11px }
     .size-1 #say { padding: 2px 12px; font-size: 14px }
     .size-1 main > #stage { min-height: 210px }
@@ -33,6 +34,7 @@
     .size-2 h1 { font-size: 15px }
     .size-2 .stat { margin-top: -2px; font-size: 10px; grid-template-columns: 68px 1fr 38px }
     .size-2 .stat div { height: 5px }
+    .size-2 .stat svg { width: 14px; height: 14px }
     .size-2 header small { display: none }
     .size-2 #say { padding: 1px 10px; font-size: 12px; margin-bottom: 2px }
     .size-2 main > #stage { min-height: 180px }

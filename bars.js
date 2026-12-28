@@ -10,15 +10,24 @@
     .stat { display: grid; grid-template-columns: 82px 1fr 46px; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; text-align: left }
     .stat div { height: 12px; background: #8884; border-radius: 99px; overflow: hidden }
     .stat i { display: block; height: 100%; border-radius: 99px; transition: width .6s }
-    .stat b { font-weight: 400; text-align: right }`;
+    .stat b { font-weight: 400; text-align: right }
+    .stat span { display: flex; align-items: center; gap: 5px; white-space: nowrap }
+    .stat svg { width: 20px; height: 20px; flex: none }`;
   document.head.appendChild(style);
+
+  // cute-face icons: a star, an onigiri and a water drop
+  const ICONS = {
+    exp: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><path d='M24 4l6 12 13 2-9.5 9 2.3 13L24 34l-11.8 6 2.3-13L5 18l13-2Z' fill='#ffd34d' stroke='#3a2a20' stroke-width='2.4' stroke-linejoin='round' stroke-linecap='round'/><g fill='#3a2a20'><circle cx='19.5' cy='23' r='1.8'/><circle cx='28.5' cy='23' r='1.8'/></g><path d='M21.3 26.15q2.7 2.7 5.4 0' fill='none' stroke='#3a2a20' stroke-width='1.62' stroke-linecap='round'/><g fill='#f4483f' opacity='.55'><circle cx='15.9' cy='26.15' r='2.16'/><circle cx='32.1' cy='26.15' r='2.16'/></g></svg>",
+    hunger: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><path d='M24 6C30 6 44 28 43 35S33 43 24 43 6 42 5 35 18 6 24 6Z' fill='#fffaf0' stroke='#3a2a20' stroke-width='2.4' stroke-linejoin='round' stroke-linecap='round'/><g fill='#3a2a20'><circle cx='19' cy='24' r='2'/><circle cx='29' cy='24' r='2'/></g><path d='M21 27.5q3 3 6 0' fill='none' stroke='#3a2a20' stroke-width='1.8' stroke-linecap='round'/><g fill='#f4483f' opacity='.55'><circle cx='15' cy='27.5' r='2.4'/><circle cx='33' cy='27.5' r='2.4'/></g><path d='M17 34h14v9H17Z' fill='#2f4a38' stroke='#3a2a20' stroke-width='2.4' stroke-linejoin='round' stroke-linecap='round'/></svg>",
+    clean: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><path d='M24 4C30 14 39 22 39 30a15 15 0 0 1-30 0C9 22 18 14 24 4Z' fill='#56c1ee' stroke='#3a2a20' stroke-width='2.4' stroke-linejoin='round' stroke-linecap='round'/><g fill='#3a2a20'><circle cx='19' cy='29' r='2'/><circle cx='29' cy='29' r='2'/></g><path d='M21 32.5q3 3 6 0' fill='none' stroke='#3a2a20' stroke-width='1.8' stroke-linecap='round'/><g fill='#f4483f' opacity='.55'><circle cx='15' cy='32.5' r='2.4'/><circle cx='33' cy='32.5' r='2.4'/></g></svg>",
+  };
 
   const rows = {};
   const box = document.createElement('div');
-  for (const [key, label] of [['exp', '⭐ EXP'], ['hunger', '🍙 Hunger'], ['clean', '🚿 Clean']]) {
+  for (const [key, label] of [['exp', 'EXP'], ['hunger', 'Hunger'], ['clean', 'Clean']]) {
     const row = document.createElement('div');
     row.className = 'stat';
-    row.innerHTML = `<span>${label}</span><div role="progressbar" aria-label="${key}"><i></i></div><b></b>`;
+    row.innerHTML = `<span>${ICONS[key]}${label}</span><div role="progressbar" aria-label="${key}"><i></i></div><b></b>`;
     box.appendChild(row);
     rows[key] = row;
   }
