@@ -92,7 +92,7 @@
                   size * (up ? 1 + stretch * .16 - squash : 1), size);
 
     const { eyes, arms, mouth } = pet.userData;
-    const kept = arms.map(a => ({ shown: a.visible, turn: a.rotation.z, x: a.position.x, y: a.position.y, long: a.scale.y }));
+    const kept = arms.map(a => ({ shown: a.visible, turn: a.rotation.z, x: a.position.x, y: a.position.y, long: a.scale.y, rest: a.userData.rest && { x: a.userData.rest.at.x, y: a.userData.rest.at.y } }));
     const mouthX = mouth.scale.x;
     if (up) {
       const open = t < .55 ? 1.75 : stretch > .4 || bump(t, 2.82, 2.94) > .5 || bump(t, 2.98, 3.08) > .5 ? .12 : t < 1.85 ? .8 : 1;
@@ -104,6 +104,8 @@
         a.rotation.z = a.userData.side * (1.15 + flail + hopUp + stretch * .75 + Math.sin(t * 22) * .08 * stretch);
         a.position.x += a.userData.side * stretch * .085;              // reach right out for the stretch
         a.position.y += stretch * .035;
+        const rest = a.userData.rest;                                // dance.js puts arms here every frame
+        if (rest) { rest.at.x += a.userData.side * stretch * .085; rest.at.y += stretch * .035; }
         a.scale.y *= 1 + stretch * .45;
       });
       say(t < .55 ? 'Huh?!' : t < 1.85 ? 'I\'m up, I\'m up!' : t < 2.75 ? '*yaaawn*' : 'Good morning!');
@@ -127,7 +129,8 @@
     // put everything back so the room is as it was
     shadow.visible = seen;
     mouth.scale.x = mouthX;
-    arms.forEach((a, i) => { a.visible = kept[i].shown; a.rotation.z = kept[i].turn; a.position.x = kept[i].x; a.position.y = kept[i].y; a.scale.y = kept[i].long; });
+    arms.forEach((a, i) => { a.visible = kept[i].shown; a.rotation.z = kept[i].turn; a.position.x = kept[i].x; a.position.y = kept[i].y; a.scale.y = kept[i].long;
+      if (kept[i].rest) { a.userData.rest.at.x = kept[i].rest.x; a.userData.rest.at.y = kept[i].rest.y; } });
     piece.position.set(was.x, was.y, was.z);
     piece.rotation.y = was.turn;
     piece.scale.set(was.sx, was.sy, was.sz);
