@@ -80,7 +80,20 @@
       if (++beats % 3 === 0) burst(['💗'], 2);
     }, 250);
   }
-  function tap(e) {
+  // ---- Which part of the pet is under the finger? null when the touch misses the pet ----
+  const ray = new THREE.Raycaster(), spot = new THREE.Vector2();
+  const shown = o => !o || (o.visible && shown(o.parent));          // hidden faces and props do not count
+  function partAt(e) {
+    const box = canvas.getBoundingClientRect();
+    spot.set((e.clientX - box.left) / box.width * 2 - 1, 1 - (e.clientY - box.top) / box.height * 2);
+    pet.updateMatrixWorld();
+    ray.setFromCamera(spot, cam);
+    const hit = ray.intersectObject(pet, true).find(h => shown(h.object));
+    if (!hit) return null;
+    const y = pet.worldToLocal(hit.point.clone()).y;              // height on the pet itself
+    return y > -.14 ? 'head' : y > -.27 ? 'body' : 'feet';
+  }
+  function tap(part) {
     const now = performance.now();
     taps = taps.filter(t => now - t < 2000).concat(now);
     if (taps.length > 5) { beep(220, 180); return act('shake', 'Hey, that is too many pokes!', 1500); }
@@ -93,23 +106,24 @@
       return act(flip ? 'flip' : 'spin', flip ? 'Backflip!' : 'Wheee!', 1100);
     }
     lastTap = now;
-    const box = canvas.getBoundingClientRect(), y = (e.clientY - box.top) / box.height;
-    if (y < .35) { beep(660, 880); burst(['💗'], 4); act('love', 'I like head pats!'); }
-    else if (y < .6) { beep(880, 990, 880); act('giggle', 'Hehe, that tickles!'); }
+    if (part === 'head') { beep(660, 880); burst(['💗'], 4); act('love', 'I like head pats!'); }
+    else if (part === 'body') { beep(880, 990, 880); act('giggle', 'Hehe, that tickles!'); }
     else { beep(300, 600); act('jump', 'Boing!'); }
   }
   canvas.onpointerdown = e => {
+    const part = partAt(e);
+    if (!part) return;                                // the room around the pet does nothing
     wake();
     if (asleep) { beep(330, 440); return act('jump', 'Oh! I was napping.'); }
     canvas.setPointerCapture(e.pointerId);
-    press = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, travel: 0 };
+    press = { part, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, travel: 0 };
     press.hold = setTimeout(cuddle, HOLD_MS);
   };
   canvas.onpointermove = e => {
     if (!press || press.cuddling) return;
     press.travel += Math.hypot(e.clientX - press.lastX, e.clientY - press.lastY);
     press.lastX = e.clientX; press.lastY = e.clientY;
-    if (press.travel < 30) return;
+    if (press.travel < 30 || !partAt(e)) return;     // only strokes on the pet count
     clearTimeout(press.hold);
     const now = performance.now();
     if (!press.petting) { press.petting = true; press.hearts = 0; act('love', 'That feels nice...', 700); beep(660, 880); }
@@ -119,7 +133,7 @@
   function release(e) {
     if (!press) return;
     clearTimeout(press.hold); clearInterval(press.loop);
-    if (e.type === 'pointerup' && !press.petting && !press.cuddling) tap(e);
+    if (e.type === 'pointerup' && !press.petting && !press.cuddling) tap(press.part);
     press = null;
   }
   canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = release;
