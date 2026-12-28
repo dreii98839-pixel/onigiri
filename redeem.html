@@ -24,7 +24,7 @@ try {
 <button id="go">Redeem</button>
 <a href="pet.html#play">Go to my pet</a>
 <script>
-const API = 'https://onigiri-worker.dreii98839.workers.dev';
+const API = 'https://onigiri-worker.nori-studios.workers.dev';
 const $ = id => document.getElementById(id);
 const code = location.hash.slice(1);
 if (!code) { $('msg').textContent = 'Scan the QR code on your onigiri container.'; $('go').hidden = true; }
