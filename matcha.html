@@ -103,12 +103,11 @@ function finish(fail) {
     let data = {};
     try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
     data.matcha = (data.matcha || 0) + 1;
-    // 5 coins a star; the 6 coin wins a day are shared with the other games
-    const today = new Date().toDateString(), wins = data.winDay === today ? data.wins : 0;
-    const earned = wins < 6 ? stars * 5 : 0;
-    if (earned) Object.assign(data, { coins: (data.coins || 0) + earned, wins: wins + 1, winDay: today });
+    // 5 coins a star
+    const earned = stars * 5;
+    data.coins = (data.coins || 0) + earned;
     try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
-    $('say').textContent = `${'⭐'.repeat(stars)} ` + (earned ? `+${earned} 🪙 · ${data.coins} coins` : 'No coin wins left today');
+    $('say').textContent = `${'⭐'.repeat(stars)} ` + `+${earned} 🪙 · ${data.coins} coins`;
   }
   cheer = !fail;
   $('play').textContent = fail ? 'Try again' : 'Make another'; $('play').hidden = false;

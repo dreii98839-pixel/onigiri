@@ -34,8 +34,7 @@ if (location.search) document.querySelectorAll('a[href]').forEach(a => a.href = 
   function count() {
     let data = {};
     try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
-    const wins = data.winDay === new Date().toDateString() ? data.wins : 0;
-    document.getElementById('left').textContent = `🪙 ${data.coins || 0} coins · ${Math.max(0, 6 - wins)} of 6 coin wins left today`;
+    document.getElementById('left').textContent = `🪙 ${data.coins || 0} coins`;
   }
   count();
   addEventListener('pageshow', count);

@@ -18,7 +18,7 @@
   #prize { font-size: 40px; font-weight: 800; color: #d99a00 }
 </style>
 <main>
-  <header><span id="score">🍙 0</span><span id="time">⏱ 30s</span><span id="lives">❤❤❤</span></header>
+  <header><span id="score">🍙 0</span><span id="time">Level 1</span><span id="lives">❤❤❤</span></header>
   <div id="field">
     <canvas></canvas>
     <div id="panel">
@@ -39,11 +39,9 @@ const KEY = new URLSearchParams(location.search).has('test') ? 'onigiri-test' : 
 if (location.search) document.querySelectorAll('a[href]').forEach(a => a.href = a.getAttribute('href').replace(/(#|$)/, location.search + '$1'));
 const $ = id => document.getElementById(id);
 const canvas = document.querySelector('canvas'), c = canvas.getContext('2d');
-const DAILY_WINS = 6, ROUND = 30;                          // coin wins are shared with the puzzle
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
-const winsToday = data => data.winDay === new Date().toDateString() ? data.wins : 0;
 
-let w = 0, h = 0, basket = .5, items = [], score = 0, lives = 3, time = ROUND, playing = false, wait = 0, last = 0, flash = 0, pop = 0;
+let w = 0, h = 0, basket = .5, items = [], score = 0, lives = 3, time = 0, playing = false, wait = 0, last = 0, flash = 0, pop = 0;
 function resize() {
   const box = $('field').getBoundingClientRect(), r = Math.min(devicePixelRatio, 2);
   w = box.width; h = box.height; canvas.width = w * r; canvas.height = h * r; c.setTransform(r, 0, 0, r, 0, 0);
@@ -103,49 +101,48 @@ function draw() {
 }
 function hud() {
   $('score').textContent = '🍙 ' + score;
-  $('time').textContent = '⏱ ' + Math.ceil(time) + 's';
+  $('time').textContent = 'Level ' + (1 + Math.floor(time / 15));   // a new level every 15 seconds
   $('lives').textContent = '❤'.repeat(lives) + '🤍'.repeat(3 - lives);
 }
 
 function start() {
-  items = []; score = 0; lives = 3; time = ROUND; wait = 0; flash = 0; pop = 0; basket = .5;
+  items = []; score = 0; lives = 3; time = 0; wait = 0; flash = 0; pop = 0; basket = .5;
   $('panel').hidden = true; resize(); hud(); playing = true; last = performance.now();
   requestAnimationFrame(frame);
 }
 function finish() {
   playing = false;
-  const data = load(), earned = winsToday(data) < DAILY_WINS ? Math.min(20, Math.floor(score / 2)) : 0;
+  const data = load(), earned = Math.min(20, Math.floor(score / 2));
   let best = score;
   try {
     best = Math.max(score, +localStorage.getItem('onigiri-catch-best') || 0);
     localStorage.setItem('onigiri-catch-best', best);
     if (earned) {
-      Object.assign(data, { coins: (data.coins || 0) + earned, wins: winsToday(data) + 1, winDay: new Date().toDateString() });
+      data.coins = (data.coins || 0) + earned;
       localStorage.setItem(KEY, JSON.stringify(data));
     }
   } catch {}
   $('title').textContent = lives ? '🎉 Great catch!' : 'Out of hearts!';
   $('text').textContent = `You caught ${score} onigiri · Best: ${best}`;
   $('prize').textContent = `+${earned} 🪙`;
-  const left = DAILY_WINS - winsToday(load());
-  $('note').textContent = left > 0 ? `${left} of ${DAILY_WINS} coin wins left today` : 'Come back tomorrow for more coins';
   $('play').textContent = 'Play again';
   $('panel').hidden = false;
 }
 function frame(now) {
   if (!playing) return;
   const dt = Math.min(.05, (now - last) / 1000); last = now;
-  time -= dt; wait -= dt; flash = Math.max(0, flash - dt); pop = Math.max(0, pop - dt);
-  const passed = ROUND - time;
+  time += dt; wait -= dt; flash = Math.max(0, flash - dt); pop = Math.max(0, pop - dt);
+  // starts gently, then keeps speeding up with no top speed until the player fails
+  const speed = 130 + time * 6 + time * time * .02, badChance = Math.min(.36, .14 + time * .002);
   if (wait <= 0) {                                          // new pieces come faster as time goes on
-    wait = .8 - passed * .012;
-    items.push({ x: .1 + Math.random() * .8, y: -30, bad: Math.random() < .22, turn: Math.random() * .5 - .25 });
+    wait = Math.max(.16, 1.15 / (1 + time * .022));
+    items.push({ x: .1 + Math.random() * .8, y: -30, bad: Math.random() < badChance, turn: Math.random() * .5 - .25 });
   }
   const top = h - 62;
   items = items.filter(i => {
-    i.y += (170 + passed * 6) * dt;
+    i.y += speed * dt;
     const bottom = i.y + 34;                                // counts as soon as it touches the rim
-    if (bottom >= top && bottom < top + 24 && Math.abs(i.x - basket) * w < 58) {
+    if (bottom >= top && bottom - speed * dt < top + 24 && Math.abs(i.x - basket) * w < 58) {
       if (i.bad) { lives = Math.max(0, lives - 1); flash = .45; navigator.vibrate?.(80); } else { score++; pop = .5; }
       return false;
     }
@@ -154,7 +151,7 @@ if (!i.bad) { lives = Math.max(0, lives - 1); flash = .45; navigator.vibrate?.(8
 return false;
   });
   hud(); draw();
-  if (time <= 0 || !lives) { time = Math.max(0, time); hud(); finish(); }
+  if (!lives) finish();
   else requestAnimationFrame(frame);
 }
 

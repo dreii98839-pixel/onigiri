@@ -37,7 +37,7 @@
     if (step % 4 === 0) tone(BASS[part][(step % 16) / 4], .9, .03);
     step++;
     // gets a little faster as the round goes on
-    timer = setTimeout(beat, 260 - (ROUND - time) * 2);
+    timer = setTimeout(beat, Math.max(140, 260 - time));
   }
   function stop() { clearTimeout(timer); }
 

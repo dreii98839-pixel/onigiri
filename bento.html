@@ -34,7 +34,6 @@
 const KEY = new URLSearchParams(location.search).has('test') ? 'onigiri-test' : 'onigiri';
 if (location.search) document.querySelectorAll('a').forEach(a => a.href = a.getAttribute('href').replace(/(#|$)/, location.search + '$1'));
 const $ = id => document.getElementById(id);
-const DAILY_WINS = 6;                  // coin wins are shared with the other games
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const O = 'stroke="#3a2a20" stroke-width="2.5" stroke-linejoin="round"';
 const svg = body => `<svg viewBox="0 0 48 48">${body}</svg>`;
@@ -90,16 +89,16 @@ function start() {
 }
 function finish(why) {
   playing = false;
-  const data = load(), today = new Date().toDateString(), wins = data.winDay === today ? data.wins : 0;
-  const earned = wins < DAILY_WINS ? Math.min(20, Math.floor(score / 4)) : 0;
+  const data = load();
+  const earned = Math.min(20, Math.floor(score / 4));
   const before = data.served || 0, total = before + served;
   Object.assign(data, { served: total, happy: Math.min(100, (data.happy || 0) + served * 2) });
-  if (earned) Object.assign(data, { coins: (data.coins || 0) + earned, wins: wins + 1, winDay: today });
+  data.coins = (data.coins || 0) + earned;
   try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
   const fresh = FOOD.filter(f => f[1] > before && f[1] <= total).map(f => f[0]);
   $('who').textContent = '🍱'; $('order').innerHTML = ''; $('time').firstElementChild.style.width = 0;
   $('msg').textContent = `${why} You served ${served} orders`;
-  $('note').textContent = `+${earned} 🪙 · Happiness ${data.happy}%` + (fresh.length ? ` · New: ${fresh.join(', ')}!` : '') + (wins >= DAILY_WINS ? ' · No coin wins left today' : '');
+  $('note').textContent = `+${earned} 🪙 · Happiness ${data.happy}%` + (fresh.length ? ` · New: ${fresh.join(', ')}!` : '');
   $('keys').hidden = true; $('play').hidden = false; $('play').textContent = 'Play again';
 }
 function frame(now) {

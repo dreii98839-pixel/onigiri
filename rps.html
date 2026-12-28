@@ -32,10 +32,9 @@
 const KEY = new URLSearchParams(location.search).has('test') ? 'onigiri-test' : 'onigiri';
 if (location.search) document.querySelectorAll('a').forEach(a => a.href = a.getAttribute('href').replace(/(#|$)/, location.search + '$1'));
 const $ = id => document.getElementById(id);
-const DAILY_WINS = 6, PRIZE = 5, MAX_DOUBLES = 3;       // coin wins are shared with the other games
+const PRIZE = 5, MAX_DOUBLES = 3;
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const save = data => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {} };
-const winsLeft = d => DAILY_WINS - (d.winDay === new Date().toDateString() ? d.wins : 0);
 const O = 'stroke="#3a2a20" stroke-width="2.5" stroke-linejoin="round"';
 // each move beats the next one in this list
 const MOVES = [
@@ -59,16 +58,16 @@ function rematch() {
 }
 function claim() {                                       // move the pot into the coin balance
   if (!pot) return;
-  const d = load(), left = winsLeft(d);
-  Object.assign(d, { coins: (d.coins || 0) + pot, wins: DAILY_WINS - left + 1, winDay: new Date().toDateString() });
+  const d = load();
+  d.coins = (d.coins || 0) + pot;
   save(d); pot = 0;
 }
 function matchOver() {
   const won = you === 2, d = load();
   d.happy = Math.min(100, (d.happy || 0) + 5); save(d);
-  if (won && winsLeft(d) > 0) pot = pot ? pot * 2 : PRIZE, doubles++;
+  if (won) pot = pot ? pot * 2 : PRIZE, doubles++;
   if (!won) pot = 0;
-  $('msg').textContent = !won ? 'You lost the match!' : pot ? 'You won the match! 🎉' : 'You won! No coin wins left today';
+  $('msg').textContent = won ? 'You won the match! 🎉' : 'You lost the match!';
   if (!pot) doubles = 0;
   $('moves').hidden = true; $('after').hidden = false;
   $('claim').textContent = pot ? `Take ${pot} 🪙` : 'Play again';

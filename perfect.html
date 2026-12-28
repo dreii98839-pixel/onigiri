@@ -35,7 +35,7 @@
 const KEY = new URLSearchParams(location.search).has('test') ? 'onigiri-test' : 'onigiri';
 if (location.search) document.querySelectorAll('a').forEach(a => a.href = a.getAttribute('href').replace(/(#|$)/, location.search + '$1'));
 const $ = id => document.getElementById(id);
-const DAILY_WINS = 6, PATS = 5;                  // coin wins are shared with the other games
+const PATS = 5;
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const today = () => new Date().toDateString();
 // lumpy pile -> crisp triangle (same number of points, so it can blend)
@@ -75,13 +75,13 @@ function start() {
 }
 function finish() {
   playing = false;
-  const data = load(), wins = data.winDay === today() ? data.wins : 0, gold = hits === PATS;
-  const earned = hits && wins < DAILY_WINS ? (gold ? hits * 3 : hits) : 0;
+  const data = load(), gold = hits === PATS;
+  const earned = gold ? hits * 3 : hits;
   Object.assign(data, { fluff: Math.min(100, (data.fluff || 0) + hits * 2) });
-  if (earned) Object.assign(data, { coins: (data.coins || 0) + earned, wins: wins + 1, winDay: today() });
+  data.coins = (data.coins || 0) + earned;
   try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
   $('msg').textContent = gold ? '✨ Golden Onigiri! ✨' : `${hits} of ${PATS} pats`;
-  $('note').textContent = `+${earned} 🪙 · +${hits * 2} fluffiness` + (wins >= DAILY_WINS ? ' · No coin wins left today' : '');
+  $('note').textContent = `+${earned} 🪙 · +${hits * 2} fluffiness`;
   $('pat').textContent = 'Play again'; hud();
 }
 function pat() {
