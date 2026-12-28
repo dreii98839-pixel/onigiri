@@ -251,7 +251,7 @@
     #shop #furniture button { font-size: 13px; padding: 8px 4px }`;
   document.head.appendChild(style);
 
-  $('shop').querySelector('small').textContent = 'One of each type fits in your room.';
+  $('shop').querySelector('small').textContent = 'One of each type fits in your room, and one place to sleep.';
   const wheel = document.createElement('div');
   wheel.id = 'types'; wheel.setAttribute('aria-label', 'Swipe to choose a type of furniture');
   $('furniture').before(wheel);
@@ -284,9 +284,12 @@
     }, 90);
   };
 
-  // placing a piece puts away the other one of the same type
+  // placing a piece puts away the other one of the same type; the bed and the banig mat also replace each other
+  const sleepers = ['bed', 'banig'];
+  if (save.home.bed && save.home.banig) save.home.banig = false;          // older saves could have both out
   function place(id) {
     for (const other in save.home) if (furniture[other]?.type === furniture[id].type) save.home[other] = false;
+    if (sleepers.includes(id)) for (const other of sleepers) if (other in save.home) save.home[other] = false;
     save.home[id] = true;
   }
   shelf = function () {
