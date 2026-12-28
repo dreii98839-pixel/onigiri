@@ -20,7 +20,7 @@ try {
   button, a { display: block; width: 100%; box-sizing: border-box; margin-top: 16px; padding: 16px; border: 0; border-radius: 99px; background: #c63d5a; color: #fff; font: 700 18px system-ui; text-decoration: none }
 </style>
 <h1>🍙 Onigiri code</h1>
-<p id="msg" role="status">Tap to get one food for your pet.</p>
+<p id="msg" role="status">Tap to get food for your pet.</p>
 <button id="go">Redeem</button>
 <a href="pet.html#play">Go to my pet</a>
 <script>
@@ -44,10 +44,12 @@ $('go').onclick = async () => {
     if (data.error) { $('msg').textContent = data.error; return; }
     const save = JSON.parse(localStorage.getItem('onigiri')) || {};
     const added = Math.max(0, data.total - (save.claimed || 0));   // never credit the same code twice
-    save.food = (save.food ?? 3) + added; save.claimed = data.total;
+    const worth = codes => codes > 0 ? codes + 5 : 0;              // first code ever: 6 food, then 1 each
+    const food = added ? worth(data.total) - worth(data.total - added) : 0;
+    save.food = (save.food ?? 3) + food; save.claimed = data.total;
     localStorage.setItem('onigiri', JSON.stringify(save));
     $('go').hidden = true;
-    $('msg').textContent = added ? 'Success! +1 food for your pet.' : 'You already got this food.';
+    $('msg').textContent = added ? `Success! +${food} food for your pet.` : 'You already got this food.';
   } catch {
     $('msg').textContent = 'No connection. Please try again.'; $('go').disabled = false;
   }
