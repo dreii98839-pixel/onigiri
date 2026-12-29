@@ -940,7 +940,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
   document.head.appendChild(style);
 
   const busy = () => document.hidden || asleep || action !== 'idle' || document.querySelector('nav').hidden
-    || document.querySelector('.found') || $('stage').classList.contains('bath');
+    || document.querySelector('.found') || $('stage').classList.contains('bath') || window.petMoving;
   const today = () => new Date().toDateString();
   const coinsLeft = () => COINS_A_DAY - (save.foundDay === today() ? save.found : 0);
   // a surprise should not count as the player touching the pet, so it can still fall asleep
@@ -978,15 +978,18 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
     setTimeout(() => coin.remove(), 9000);
   }
 
+  let noisy = performance.now();
   function surprise() {
     if (busy()) return false;
-    const choices = [hiccup, sneeze];
-    if (coinsLeft() > 0) choices.push(findCoin);
-    choices[Math.floor(Math.random() * choices.length)]();
+    // hiccups and sneezes are a rare treat: at most one every few minutes
+    const due = performance.now() - noisy > (testing ? 90000 : 300000);
+    const choices = due ? [hiccup, sneeze] : coinsLeft() > 0 ? [findCoin] : [];
+    if (due) noisy = performance.now();
+    if (choices.length) choices[Math.floor(Math.random() * choices.length)]();
     return true;
   }
-  // every 25 to 60 seconds (every few seconds with ?test=1); try again soon if the pet is busy
-  function next(wait = testing ? 6000 : 25000 + Math.random() * 35000) {
+  // every 25 to 60 seconds (every 20 with ?test=1); try again soon if the pet is busy
+  function next(wait = testing ? 20000 : 25000 + Math.random() * 35000) {
     setTimeout(() => next(surprise() ? undefined : 5000), wait);
   }
   next();

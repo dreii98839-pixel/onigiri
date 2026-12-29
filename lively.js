@@ -174,26 +174,31 @@
     } }
   };
 
-  let move = null, began = 0, wait = performance.now() + 5000, turnOf = 0, last = performance.now();
+  let move = null, began = 0, wait = performance.now() + 8000, turnOf = 0, last = performance.now();
   const queue = Object.keys(moves);
-  const pause = () => 5000 + Math.random() * 4000;
+  const pause = () => 50000 + Math.random() * 40000;  // only now and then: 50 to 90 seconds apart
+  const DROWSY = 8000;                                // nothing starts this close to nap time
 
   const render = view.render.bind(view);
   view.render = (world, camera) => {
     const now = performance.now(), away = now - last > 1000; last = now;
     made.forEach(g => g.visible = false);
-    // only when nothing else is going on, and not when starving or filthy
-    const free = !away && action === 'idle' && !asleep && room.visible && !(save.hunger < 25) && !(save.clean < 25)
+    window.petMoving = false;                       // surprises wait while a move is playing
+    // only when nothing else is going on
+    const free = !away && action === 'idle' && !asleep && room.visible
       && !document.querySelector('nav').hidden                 // a menu is open (wardrobe, furniture, backgrounds...)
       && !$('stage').classList.contains('bath') && !document.querySelector('.found');
-    if (!free) { move = null; wait = now + pause(); return render(world, camera); }
+    // a tap or a menu stops a move; let things settle for a few seconds before anything starts
+    if (!free) { move = null; wait = Math.max(wait, now + 5000); return render(world, camera); }
     if (!move) {
-      // do not start something that nap time (30s without a touch) would cut off half way
-      if (now < wait || now + moves[queue[turnOf % queue.length]].time * 1000 > touched + 30000) return render(world, camera);
+      // only while wide awake: it has to be over well before nap time (30s without a touch)
+      if (now < wait || now + moves[queue[turnOf % queue.length]].time * 1000 > touched + 30000 - DROWSY) return render(world, camera);
       move = queue[turnOf++ % queue.length]; began = now;
+      wait = now + pause();                           // counted from the start, even if a tap cuts it short
     }
     const m = moves[move], t = (now - began) / 1000;
-    if (t > m.time) { move = null; wait = now + pause(); return render(world, camera); }
+    if (t > m.time) { move = null; return render(world, camera); }
+    window.petMoving = true;
 
     const line = m.say.filter(s => t >= s[0]).pop()[1];
     if ($('say').textContent !== line) $('say').textContent = line;
