@@ -89,7 +89,7 @@
         eyes: t > 7.7 && t < 8.05 ? .12 : 1
       };
     } },
-    peek: { time: 5, say: [[0, 'Catch me if you can!'], [1.8, 'Peek-a-boo!'], [3.3, 'Hehe, you found me!']], pose(t, off, half) {
+    peek: { time: 5, holdAt: 2.4, ask: 'Tap my head!', say: [[0, 'Catch me if you can!'], [1.8, 'Peek-a-boo!'], [3.3, 'Hehe, you found me!']], pose(t, off, half, waited) {
       const leave = span(t, .4, 1.3), lean = ease(span(t, 1.6, 1.9)) * (1 - ease(span(t, 2.9, 3.15))), back = span(t, 3.3, 4.4);
       let x = -off * leave;                                                   // slips out to the left
       if (t >= 1.45) x = off - lean * (off - half - .02);                     // pokes in from the right
@@ -97,10 +97,10 @@
       const going = Math.max(ease(span(t, .35, .5)) * (1 - span(t, 1.3, 1.4)), ease(span(t, 3.3, 3.45)) * (1 - ease(span(t, 4.3, 4.5))));
       const w = walking(off * (leave + back), going);
       return {
-        x, y: w.bob + bump(t, 4.55, 4.9) * .08, ry: -going * 1.2, rz: .16 * going + Math.sin(w.phase) * .035 * going + lean * .42 + lean * Math.sin(t * 11) * .05,
+        x, y: w.bob + bump(t, 4.55, 4.9) * .08, ry: -going * 1.2, rz: .16 * going + Math.sin(w.phase) * .035 * going + lean * .42 + lean * Math.sin((t + waited) * 11) * .05,
         feet: w.feet, stride: -Math.cos(w.phase) * .75 * going,
-        arms: 1.15 + lean * Math.abs(Math.sin(t * 9)) * 1.2 + bump(t, 4.55, 4.9) * 1.2,
-        eyes: lean > .5 && t > 2.3 && t < 2.45 ? .12 : 1
+        arms: 1.15 + lean * Math.abs(Math.sin((t + waited) * 9)) * 1.2 + bump(t, 4.55, 4.9) * 1.2,
+        eyes: lean > .5 && (t + waited) % 3 > 2.85 ? .12 : 1          // blinks while it waits
       };
     } },
     balloon: { time: 7.4, say: [[0, 'A balloon!'], [1.5, 'Got it!'], [2.3, 'I\'m flying!'], [4.55, 'POP!'], [5.3, 'Oof!'], [6.3, 'Hehehe!']], pose(t) {
@@ -174,14 +174,34 @@
     } }
   };
 
-  let move = null, began = 0, wait = performance.now() + 8000, turnOf = 0, last = performance.now();
+  let move = null, waited = 0, tapped = false, began = 0, wait = performance.now() + 8000, turnOf = 0, last = performance.now();
   const queue = Object.keys(moves);
   const pause = () => 50000 + Math.random() * 40000;  // only now and then: 50 to 90 seconds apart
   const DROWSY = 8000;                                // nothing starts this close to nap time
 
+  // while it is waiting, a tap on the pet answers the game instead of doing the usual reaction
+  const ray = new THREE.Raycaster(), spot = new THREE.Vector2();
+  const shown = o => !o || (o.visible && shown(o.parent));
+  addEventListener('pointerdown', e => {
+    const m = move && moves[move];
+    if (!m || !m.holdAt || tapped || e.target !== view.domElement) return;
+    const box = view.domElement.getBoundingClientRect();
+    spot.set((e.clientX - box.left) / box.width * 2 - 1, 1 - (e.clientY - box.top) / box.height * 2);
+    pet.updateMatrixWorld();
+    ray.setFromCamera(spot, cam);
+    const hit = ray.intersectObject(pet, true).find(h => shown(h.object));
+    if (!hit) return;                                      // the room around the pet does nothing
+    e.stopPropagation();
+    wake();
+    if (waited > 0 && pet.worldToLocal(hit.point.clone()).y > -.14) {
+      tapped = true; began = performance.now() - m.holdAt * 1000; touched = performance.now();
+      beep(660, 990); burst(['💗'], 5);
+    } else { beep(300, 260); $('say').textContent = m.ask; }
+  }, true);
+
   const render = view.render.bind(view);
   view.render = (world, camera) => {
-    const now = performance.now(), away = now - last > 1000; last = now;
+    const now = performance.now(), away = now - last > 1000, dt = Math.min(.1, (now - last) / 1000); last = now;
     made.forEach(g => g.visible = false);
     window.petMoving = false;                       // surprises wait while a move is playing
     // only when nothing else is going on
@@ -193,17 +213,22 @@
     if (!move) {
       // only while wide awake: it has to be over well before nap time (30s without a touch)
       if (now < wait || now + moves[queue[turnOf % queue.length]].time * 1000 > touched + 30000 - DROWSY) return render(world, camera);
-      move = queue[turnOf++ % queue.length]; began = now;
+      move = queue[turnOf++ % queue.length]; began = now; waited = 0; tapped = false;
       wait = now + pause();                           // counted from the start, even if a tap cuts it short
     }
-    const m = moves[move], t = (now - began) / 1000;
+    const m = moves[move];
+    let t = (now - began) / 1000;
+    if (m.holdAt && !tapped && t >= m.holdAt) {            // stays put until its head is tapped
+      began = now - m.holdAt * 1000; t = m.holdAt;
+      waited += dt; touched = now;                         // and does not doze off while waiting
+    }
     if (t > m.time) { move = null; return render(world, camera); }
     window.petMoving = true;
 
-    const line = m.say.filter(s => t >= s[0]).pop()[1];
+    const line = waited > 2 && !tapped ? m.ask : m.say.filter(s => t >= s[0]).pop()[1];
     if ($('say').textContent !== line) $('say').textContent = line;
     const half = Math.tan(17.5 * Math.PI / 180) * cam.position.z * cam.aspect, off = half + .42;
-    const p = { x: 0, y: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, stride: 0, arms: 1.15, raise: 0, wave: 0, lookUp: 0, eyes: 1, puff: 0, feet: [[0, 0], [0, 0]], ...m.pose(t, off, half) };
+    const p = { x: 0, y: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, stride: 0, arms: 1.15, raise: 0, wave: 0, lookUp: 0, eyes: 1, puff: 0, feet: [[0, 0], [0, 0]], ...m.pose(t, off, half, waited) };
 
     pet.position.set(p.x, p.y, 0);
     const order = pet.rotation.order;

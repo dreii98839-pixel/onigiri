@@ -1,4 +1,4 @@
-const CACHE = 'rice-ar-v19';
+const CACHE = 'rice-ar-v20';
 const scripts = [
   'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js',
   'https://aframe.io/releases/1.5.0/aframe.min.js',
